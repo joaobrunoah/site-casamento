@@ -56,16 +56,8 @@ export class GuestsController {
   @UseGuards(AuthGuard)
   async postGuest(@Body() body: any) {
     try {
-      const {
-        id,
-        inviteId,
-        nome,
-        genero,
-        faixaEtaria,
-        custo,
-        situacao,
-        mesa,
-      } = body;
+      const { id, inviteId, nome, genero, faixaEtaria, custo, situacao, mesa } =
+        body;
 
       if (!inviteId) {
         throw new HttpException('inviteId is required', HttpStatus.BAD_REQUEST);
@@ -157,7 +149,8 @@ export class GuestsController {
       await guestRef.update(finalUpdateData);
       const updatedDoc = await guestRef.get();
       const updatedData = updatedDoc.data()!;
-      const { inviteId: updatedInviteId, ...guestWithoutInviteId } = updatedData;
+      const { inviteId: updatedInviteId, ...guestWithoutInviteId } =
+        updatedData;
 
       return {
         id: guestId,

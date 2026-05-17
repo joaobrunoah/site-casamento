@@ -106,8 +106,7 @@ export class FirebaseService implements OnModuleInit {
           admin.initializeApp({
             projectId: 'demo-project', // Use the same project ID as the emulator
             storageBucket:
-              process.env.FIREBASE_STORAGE_BUCKET ||
-              'demo-project.appspot.com',
+              process.env.FIREBASE_STORAGE_BUCKET || 'demo-project.appspot.com',
           });
 
           console.log(
@@ -223,7 +222,8 @@ export class FirebaseService implements OnModuleInit {
       'import-gifts-via-api.js',
     );
     const port = process.env.PORT || '8080';
-    const apiBaseUrl = process.env.LOCAL_API_BASE_URL || `http://127.0.0.1:${port}`;
+    const apiBaseUrl =
+      process.env.LOCAL_API_BASE_URL || `http://127.0.0.1:${port}`;
 
     const adminUser = process.env.ADMIN_USER || '';
     const adminPassword = process.env.ADMIN_PASSWORD || '';
@@ -244,7 +244,10 @@ export class FirebaseService implements OnModuleInit {
       });
 
       child.on('error', (error) => {
-        console.warn('⚠️  Failed to execute gifts import script:', error.message);
+        console.warn(
+          '⚠️  Failed to execute gifts import script:',
+          error.message,
+        );
         resolve();
       });
 
@@ -332,7 +335,9 @@ export class FirebaseService implements OnModuleInit {
       if (process.env.FIREBASE_STORAGE_EMULATOR_HOST) {
         const encodedPath = encodeURIComponent(destinationPath);
         const emulatorUrl = `http://${process.env.FIREBASE_STORAGE_EMULATOR_HOST}/v0/b/${bucket.name}/o/${encodedPath}?alt=media`;
-        console.log(`✅ Image uploaded successfully (emulator): ${emulatorUrl}`);
+        console.log(
+          `✅ Image uploaded successfully (emulator): ${emulatorUrl}`,
+        );
         return emulatorUrl;
       }
 

@@ -1,9 +1,68 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useConfig } from '../contexts/ConfigContext';
 import FilterPopup from '../components/FilterPopup';
 import FilterableTable from '../components/FilterableTable';
 import { getApiUrl, getAuthHeaders } from '../utils/api';
+import {
+  DEFAULT_BUYER_PENDING_HTML,
+  DEFAULT_BUYER_CONFIRMATION_HTML,
+  DEFAULT_BRIDES_NOTIFICATION_HTML,
+  DEFAULT_BUYER_REJECTED_HTML,
+  DEFAULT_BUYER_THANK_YOU_HTML,
+  renderPreview,
+} from '../utils/defaultEmailTemplates';
 import './AdminGifts.css';
+
+interface EmailTemplateDef {
+  key:
+    | 'emailTemplateBuyerPending'
+    | 'emailTemplateBuyerConfirmation'
+    | 'emailTemplateBridesNotification'
+    | 'emailTemplateBuyerRejected'
+    | 'emailTemplateBuyerThankYou';
+  title: string;
+  defaultHtml: string;
+}
+
+const EMAIL_TEMPLATES: EmailTemplateDef[] = [
+  {
+    key: 'emailTemplateBuyerPending',
+    title: 'E-mail para o comprador — Pendente',
+    defaultHtml: DEFAULT_BUYER_PENDING_HTML,
+  },
+  {
+    key: 'emailTemplateBuyerConfirmation',
+    title: 'E-mail para o comprador — Pagamento confirmado',
+    defaultHtml: DEFAULT_BUYER_CONFIRMATION_HTML,
+  },
+  {
+    key: 'emailTemplateBridesNotification',
+    title: 'E-mail para os noivos — Nova compra',
+    defaultHtml: DEFAULT_BRIDES_NOTIFICATION_HTML,
+  },
+  {
+    key: 'emailTemplateBuyerRejected',
+    title: 'E-mail para o comprador — Pagamento recusado',
+    defaultHtml: DEFAULT_BUYER_REJECTED_HTML,
+  },
+  {
+    key: 'emailTemplateBuyerThankYou',
+    title: 'E-mail para o comprador — Agradecimento',
+    defaultHtml: DEFAULT_BUYER_THANK_YOU_HTML,
+  },
+];
+
+type EmailTemplateKey = EmailTemplateDef['key'];
+
+interface EmailConfigState {
+  bridesEmails: string;
+  emailTemplateBuyerPending: string;
+  emailTemplateBuyerConfirmation: string;
+  emailTemplateBridesNotification: string;
+  emailTemplateBuyerRejected: string;
+  emailTemplateBuyerThankYou: string;
+}
 
 type TabType = 'cadastrar' | 'comprados' | 'configuracoes';
 
@@ -35,6 +94,7 @@ interface Purchase {
   totalPrice: number;
   paymentId: string | null;
   status?: 'pending' | 'approved' | 'rejected';
+  thankYouEmailSentToBuyer?: boolean;
 }
 
 interface Toast {
@@ -58,6 +118,7 @@ interface FilterPopupState {
 }
 
 const AdminGifts: React.FC = () => {
+  const navigate = useNavigate();
   const { showGiftsList, updateShowGiftsList, loading } = useConfig();
   const [activeTab, setActiveTab] = useState<TabType>('cadastrar');
   const [updating, setUpdating] = useState<boolean>(false);
@@ -73,8 +134,26 @@ const AdminGifts: React.FC = () => {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [confirmationDialog, setConfirmationDialog] = useState<ConfirmationDialog | null>(null);
   const [filterPopup, setFilterPopup] = useState<FilterPopupState | null>(null);
-  const [purchaseDetailPopup, setPurchaseDetailPopup] = useState<Purchase | null>(null);
   const toastIdCounter = useRef<number>(0);
+
+  const [emailConfig, setEmailConfig] = useState<EmailConfigState>({
+    bridesEmails: '',
+    emailTemplateBuyerPending: DEFAULT_BUYER_PENDING_HTML,
+    emailTemplateBuyerConfirmation: DEFAULT_BUYER_CONFIRMATION_HTML,
+    emailTemplateBridesNotification: DEFAULT_BRIDES_NOTIFICATION_HTML,
+    emailTemplateBuyerRejected: DEFAULT_BUYER_REJECTED_HTML,
+    emailTemplateBuyerThankYou: DEFAULT_BUYER_THANK_YOU_HTML,
+  });
+  const [initialEmailConfig, setInitialEmailConfig] = useState<EmailConfigState>(emailConfig);
+  const [expandedTemplate, setExpandedTemplate] = useState<EmailTemplateKey | null>(null);
+  const [previewEnabled, setPreviewEnabled] = useState<Record<EmailTemplateKey, boolean>>({
+    emailTemplateBuyerPending: false,
+    emailTemplateBuyerConfirmation: false,
+    emailTemplateBridesNotification: false,
+    emailTemplateBuyerRejected: false,
+    emailTemplateBuyerThankYou: false,
+  });
+  const [savingEmailConfig, setSavingEmailConfig] = useState<boolean>(false);
 
   // Filter states
   const [giftsFilters, setGiftsFilters] = useState<{
@@ -167,6 +246,93 @@ const AdminGifts: React.FC = () => {
 
     fetchGifts();
   }, []);
+
+  // Fetch email config
+  useEffect(() => {
+    const fetchEmailConfig = async () => {
+      try {
+        const response = await fetch(getApiUrl('getConfig'));
+        if (!response.ok) return;
+        const result = await response.json();
+        const cfg = result?.config || {};
+        const loaded: EmailConfigState = {
+          bridesEmails: cfg.bridesEmails || '',
+          emailTemplateBuyerPending: cfg.emailTemplateBuyerPending || DEFAULT_BUYER_PENDING_HTML,
+          emailTemplateBuyerConfirmation:
+            cfg.emailTemplateBuyerConfirmation || DEFAULT_BUYER_CONFIRMATION_HTML,
+          emailTemplateBridesNotification:
+            cfg.emailTemplateBridesNotification || DEFAULT_BRIDES_NOTIFICATION_HTML,
+          emailTemplateBuyerRejected:
+            cfg.emailTemplateBuyerRejected || DEFAULT_BUYER_REJECTED_HTML,
+          emailTemplateBuyerThankYou:
+            cfg.emailTemplateBuyerThankYou || DEFAULT_BUYER_THANK_YOU_HTML,
+        };
+        setEmailConfig(loaded);
+        setInitialEmailConfig(loaded);
+      } catch (error) {
+        console.error('Error fetching email config:', error);
+      }
+    };
+    fetchEmailConfig();
+  }, []);
+
+  const emailConfigDirty =
+    emailConfig.bridesEmails !== initialEmailConfig.bridesEmails ||
+    emailConfig.emailTemplateBuyerPending !== initialEmailConfig.emailTemplateBuyerPending ||
+    emailConfig.emailTemplateBuyerConfirmation !==
+      initialEmailConfig.emailTemplateBuyerConfirmation ||
+    emailConfig.emailTemplateBridesNotification !==
+      initialEmailConfig.emailTemplateBridesNotification ||
+    emailConfig.emailTemplateBuyerRejected !== initialEmailConfig.emailTemplateBuyerRejected ||
+    emailConfig.emailTemplateBuyerThankYou !== initialEmailConfig.emailTemplateBuyerThankYou;
+
+  const handleTemplateChange = (key: EmailTemplateKey, value: string) => {
+    setEmailConfig((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleRestoreDefault = (key: EmailTemplateKey, defaultHtml: string) => {
+    setEmailConfig((prev) => ({ ...prev, [key]: defaultHtml }));
+  };
+
+  const handleTogglePreview = (key: EmailTemplateKey) => {
+    setPreviewEnabled((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleToggleExpand = (key: EmailTemplateKey) => {
+    setExpandedTemplate((prev) => (prev === key ? null : key));
+  };
+
+  const handleSaveEmailConfig = async () => {
+    setSavingEmailConfig(true);
+    try {
+      const response = await fetch(getApiUrl('updateConfig'), {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          bridesEmails: emailConfig.bridesEmails,
+          emailTemplateBuyerPending: emailConfig.emailTemplateBuyerPending,
+          emailTemplateBuyerConfirmation: emailConfig.emailTemplateBuyerConfirmation,
+          emailTemplateBridesNotification: emailConfig.emailTemplateBridesNotification,
+          emailTemplateBuyerRejected: emailConfig.emailTemplateBuyerRejected,
+          emailTemplateBuyerThankYou: emailConfig.emailTemplateBuyerThankYou,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || 'Falha ao salvar configurações');
+      }
+      setInitialEmailConfig(emailConfig);
+      showToast('Configurações de e-mail salvas com sucesso!', 'success');
+    } catch (error) {
+      console.error('Error saving email config:', error);
+      showToast(
+        `Erro ao salvar configurações: ${error instanceof Error ? error.message : 'Erro desconhecido'}`,
+        'error',
+      );
+    } finally {
+      setSavingEmailConfig(false);
+    }
+  };
 
   // Fetch purchases when Comprados tab is active
   useEffect(() => {
@@ -772,9 +938,20 @@ const AdminGifts: React.FC = () => {
                       className: 'message-cell',
                       render: (p: Purchase) => p.message || '—',
                     },
+                    {
+                      id: 'respondido',
+                      label: 'Respondido',
+                      filterable: false,
+                      render: (p: Purchase) =>
+                        p.thankYouEmailSentToBuyer ? (
+                          <span className="respondido-check" aria-label="Respondido">✓</span>
+                        ) : (
+                          <span className="respondido-dash" aria-label="Não respondido">—</span>
+                        ),
+                    },
                   ]}
                   data={getSortedPurchases()}
-                  onRowClick={(p) => setPurchaseDetailPopup(p)}
+                  onRowClick={(p) => navigate(`/admin/purchase/${p.id}`)}
                   onFilterClick={(columnId, e) =>
                     handleOpenFilterPopup('purchases', columnId, e)
                   }
@@ -791,18 +968,105 @@ const AdminGifts: React.FC = () => {
 
         {/* Tab Configurações */}
         {activeTab === 'configuracoes' && (
-          <div className="config-section">
-            <label className="toggle-label">
-              <input
-                type="checkbox"
-                checked={showGiftsList}
-                onChange={handleToggle}
-                disabled={loading || updating}
-                className="toggle-input"
-              />
-              <span className="toggle-text">Mostrar Lista de Presentes?</span>
-            </label>
-          </div>
+          <>
+            <div className="config-section">
+              <label className="toggle-label">
+                <input
+                  type="checkbox"
+                  checked={showGiftsList}
+                  onChange={handleToggle}
+                  disabled={loading || updating}
+                  className="toggle-input"
+                />
+                <span className="toggle-text">Mostrar Lista de Presentes?</span>
+              </label>
+            </div>
+
+            <div className="config-section email-config-section">
+              <h2 className="email-config-title">E-mails de Notificação</h2>
+
+              <div className="form-group">
+                <label htmlFor="bridesEmails">
+                  E-mails dos noivos (separados por vírgula)
+                </label>
+                <input
+                  type="text"
+                  id="bridesEmails"
+                  className="form-input"
+                  value={emailConfig.bridesEmails}
+                  onChange={(e) =>
+                    setEmailConfig((prev) => ({ ...prev, bridesEmails: e.target.value }))
+                  }
+                  placeholder="noiva@example.com, noivo@example.com"
+                />
+              </div>
+
+              <div className="email-templates-list">
+                {EMAIL_TEMPLATES.map((tpl) => {
+                  const isExpanded = expandedTemplate === tpl.key;
+                  const isPreview = previewEnabled[tpl.key];
+                  const value = emailConfig[tpl.key];
+                  return (
+                    <div key={tpl.key} className="email-template-card">
+                      <div
+                        className="email-template-header"
+                        onClick={() => handleToggleExpand(tpl.key)}
+                      >
+                        <span className="email-template-title">{tpl.title}</span>
+                        <span className="email-template-icon">{isExpanded ? '▼' : '▶'}</span>
+                      </div>
+                      {isExpanded && (
+                        <div className="email-template-body">
+                          <div className="email-template-controls">
+                            <label className="email-template-preview-toggle">
+                              <input
+                                type="checkbox"
+                                checked={isPreview}
+                                onChange={() => handleTogglePreview(tpl.key)}
+                              />
+                              Pré-visualizar
+                            </label>
+                            <button
+                              type="button"
+                              className="email-template-restore-button"
+                              onClick={() => handleRestoreDefault(tpl.key, tpl.defaultHtml)}
+                            >
+                              Restaurar padrão
+                            </button>
+                          </div>
+                          {isPreview ? (
+                            <iframe
+                              title={`Preview ${tpl.title}`}
+                              className="email-template-preview"
+                              srcDoc={renderPreview(value)}
+                            />
+                          ) : (
+                            <textarea
+                              className="email-template-textarea"
+                              rows={20}
+                              value={value}
+                              onChange={(e) => handleTemplateChange(tpl.key, e.target.value)}
+                            />
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="email-config-actions">
+                <button
+                  type="button"
+                  className="form-button save-button"
+                  onClick={handleSaveEmailConfig}
+                  disabled={!emailConfigDirty || savingEmailConfig}
+                >
+                  {savingEmailConfig ? 'Salvando...' : 'Salvar configurações'}
+                </button>
+              </div>
+            </div>
+          </>
         )}
       </div>
 
@@ -869,59 +1133,6 @@ const AdminGifts: React.FC = () => {
         />
       )}
 
-      {/* Purchase Detail Popup (Comprados) */}
-      {purchaseDetailPopup && (
-        <div className="popup-overlay" onClick={() => setPurchaseDetailPopup(null)}>
-          <div className="popup-content purchase-detail-popup" onClick={(e) => e.stopPropagation()}>
-            <div className="popup-header">
-              <h2>Detalhes da compra</h2>
-              <button className="popup-close" onClick={() => setPurchaseDetailPopup(null)} aria-label="Fechar">×</button>
-            </div>
-            <div className="popup-body purchase-detail-body">
-              <div className="purchase-detail-row">
-                <span className="purchase-detail-label">De:</span>
-                <span className="purchase-detail-value">{purchaseDetailPopup.fromName || '—'}</span>
-              </div>
-              <div className="purchase-detail-row">
-                <span className="purchase-detail-label">E-mail:</span>
-                <span className="purchase-detail-value">{purchaseDetailPopup.email || '—'}</span>
-              </div>
-              <div className="purchase-detail-section">
-                <span className="purchase-detail-label">Presentes:</span>
-                <ul className="purchase-detail-gifts">
-                  {purchaseDetailPopup.gifts?.map((g, i) => (
-                    <li key={i} className="purchase-detail-gift-item">
-                      <div className="purchase-detail-gift-name">{g.nome}</div>
-                      {g.descricao && (
-                        <div className="purchase-detail-gift-desc">{g.descricao}</div>
-                      )}
-                      <div className="purchase-detail-gift-meta">
-                        R$ {Number(g.preco).toFixed(2)} × {g.quantidade} = R$ {(Number(g.preco) * (g.quantidade ?? 1)).toFixed(2)}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div className="purchase-detail-row purchase-detail-total">
-                <span className="purchase-detail-label">Total:</span>
-                <span className="purchase-detail-value">R$ {(purchaseDetailPopup.totalPrice ?? 0).toFixed(2)}</span>
-              </div>
-              {purchaseDetailPopup.message && (
-                <div className="purchase-detail-section">
-                  <span className="purchase-detail-label">Mensagem aos noivos:</span>
-                  <p className="purchase-detail-message">{purchaseDetailPopup.message}</p>
-                </div>
-              )}
-              <div className="purchase-detail-row">
-                <span className="purchase-detail-label">Status do pagamento:</span>
-                <span className={`payment-status payment-status--${purchaseDetailPopup.status === 'approved' ? 'approved' : purchaseDetailPopup.status === 'rejected' ? 'rejected' : 'pending'}`}>
-                  {purchaseDetailPopup.status === 'approved' ? 'Aprovado' : purchaseDetailPopup.status === 'rejected' ? 'Recusado' : 'Pendente'}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

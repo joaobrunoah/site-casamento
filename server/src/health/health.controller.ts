@@ -8,12 +8,20 @@ export class HealthController {
 
   @Get()
   root() {
-    return { status: 'OK', message: 'Nest.js API funcionando', service: 'wedding-api' };
+    return {
+      status: 'OK',
+      message: 'Nest.js API funcionando',
+      service: 'wedding-api',
+    };
   }
 
   @Get('health')
   health() {
-    return { status: 'OK', message: 'Nest.js API funcionando', service: 'wedding-api' };
+    return {
+      status: 'OK',
+      message: 'Nest.js API funcionando',
+      service: 'wedding-api',
+    };
   }
 
   @Get('testFirestore')
@@ -32,8 +40,7 @@ export class HealthController {
       return {
         status: 'OK',
         message: 'Firestore is accessible',
-        emulator:
-          process.env.FIRESTORE_EMULATOR_HOST || 'Not using emulator',
+        emulator: process.env.FIRESTORE_EMULATOR_HOST || 'Not using emulator',
         invitesCount: snapshot.size,
       };
     } catch (error) {

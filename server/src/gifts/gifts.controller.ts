@@ -48,7 +48,11 @@ export class GiftsController {
     giftIdForPath: string,
     giftName: string,
   ): Promise<string> {
-    if (!imageUrl || !imageUrl.startsWith('http') || this.isStorageUrl(imageUrl)) {
+    if (
+      !imageUrl ||
+      !imageUrl.startsWith('http') ||
+      this.isStorageUrl(imageUrl)
+    ) {
       return imageUrl || '';
     }
 
@@ -81,7 +85,10 @@ export class GiftsController {
     const sold: Record<string, number> = {};
     snapshot.docs.forEach((doc) => {
       const data = doc.data();
-      const items = (data.gifts || []) as Array<{ id?: string; quantidade?: number }>;
+      const items = (data.gifts || []) as Array<{
+        id?: string;
+        quantidade?: number;
+      }>;
       items.forEach((item) => {
         if (item.id) {
           sold[item.id] = (sold[item.id] ?? 0) + (item.quantidade ?? 1);
@@ -172,7 +179,11 @@ export class GiftsController {
 
       let finalImageUrl = imagem || '';
       const giftIdForPath = id || `temp-${Date.now()}`;
-      finalImageUrl = await this.resolveGiftImageUrl(imagem, giftIdForPath, nome);
+      finalImageUrl = await this.resolveGiftImageUrl(
+        imagem,
+        giftIdForPath,
+        nome,
+      );
 
       const giftData = {
         nome: nome.trim(),

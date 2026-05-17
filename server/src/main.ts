@@ -28,15 +28,21 @@ async function bootstrap() {
   console.log(`📋 Platform: ${process.platform}`);
   console.log(`📋 PORT: ${process.env.PORT || '8080 (default)'}`);
   console.log(`📋 NODE_ENV: ${process.env.NODE_ENV || 'not set'}`);
-  console.log(`📋 ADMIN_USER: ${process.env.ADMIN_USER ? '***set***' : 'not set'}`);
-  console.log(`📋 ADMIN_PASSWORD: ${process.env.ADMIN_PASSWORD ? '***set***' : 'not set'}`);
-  console.log(`📋 FIRESTORE_EMULATOR_HOST: ${process.env.FIRESTORE_EMULATOR_HOST || 'not set'}`);
-  
+  console.log(
+    `📋 ADMIN_USER: ${process.env.ADMIN_USER ? '***set***' : 'not set'}`,
+  );
+  console.log(
+    `📋 ADMIN_PASSWORD: ${process.env.ADMIN_PASSWORD ? '***set***' : 'not set'}`,
+  );
+  console.log(
+    `📋 FIRESTORE_EMULATOR_HOST: ${process.env.FIRESTORE_EMULATOR_HOST || 'not set'}`,
+  );
+
   try {
     console.log('🔧 Creating NestJS application...');
     const app = await NestFactory.create(AppModule);
     console.log('✅ NestJS application created successfully');
-    
+
     // Enable CORS
     app.enableCors({
       origin: '*',
@@ -48,12 +54,14 @@ async function bootstrap() {
     // Get port from environment variable (Cloud Run sets PORT)
     const port = process.env.PORT || 8080;
     const host = '0.0.0.0'; // Cloud Run requires binding to 0.0.0.0
-    
+
     await app.listen(port, host);
-    
+
     console.log(`🚀 Application is running on: http://${host}:${port}`);
     console.log(`📋 Environment: ${process.env.NODE_ENV || 'development'}`);
-    console.log(`🔧 PORT env var: ${process.env.PORT || 'not set (using default 8080)'}`);
+    console.log(
+      `🔧 PORT env var: ${process.env.PORT || 'not set (using default 8080)'}`,
+    );
   } catch (error) {
     console.error('❌ Failed to start application:', error);
     process.exit(1);

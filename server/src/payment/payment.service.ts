@@ -1,6 +1,7 @@
 import { createHmac } from 'crypto';
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { FirebaseService } from '../firebase/firebase.service';
+import { EmailService } from '../email/email.service';
 
 const MERCADOPAGO_PREFERENCES_URL =
   'https://api.mercadopago.com/checkout/preferences';
@@ -44,7 +45,10 @@ export interface MercadoPagoPreferenceResponse {
 
 @Injectable()
 export class PaymentService {
-  constructor(private readonly firebaseService: FirebaseService) {}
+  constructor(
+    private readonly firebaseService: FirebaseService,
+    private readonly emailService: EmailService,
+  ) {}
 
   /**
    * Verifies the Mercado Pago webhook x-signature using MERCADO_PAGO_SECRET_SIGNATURE.
@@ -257,10 +261,37 @@ export class PaymentService {
       totalPrice: input.totalPrice,
       paymentId: input.paymentId || null,
       status: (input as { status?: PurchaseStatus }).status || 'pending',
+      pendingEmailSentToBuyer: false,
+      confirmationEmailSentToBuyer: false,
+      rejectedEmailSentToBuyer: false,
+      thankYouEmailSentToBuyer: false,
+      emailSentToBrides: false,
+      thankYouMessage: '',
       createdAt: FieldValue.serverTimestamp(),
     };
 
     const docRef = await db.collection('purchases').add(purchase);
+
+    try {
+      const sent = await this.emailService.sendBuyerPending({
+        id: docRef.id,
+        fromName: input.fromName,
+        email: input.email,
+        message: input.message,
+        gifts: input.gifts,
+        totalPrice: input.totalPrice,
+        paymentId: input.paymentId ?? null,
+      });
+      if (sent) {
+        await docRef.update({ pendingEmailSentToBuyer: true });
+      }
+    } catch (error) {
+      console.error(
+        '[Email] Unexpected error sending buyer pending email:',
+        error,
+      );
+    }
+
     return docRef.id;
   }
 
@@ -317,13 +348,116 @@ export class PaymentService {
     paymentId: string | null,
   ): Promise<void> {
     const db = this.firebaseService.getFirestore();
-    await db
-      .collection('purchases')
-      .doc(purchaseId)
-      .update({
-        status,
-        ...(paymentId != null && { paymentId }),
-      });
+    const docRef = db.collection('purchases').doc(purchaseId);
+    await docRef.update({
+      status,
+      ...(paymentId != null && { paymentId }),
+    });
+
+    if (status !== 'approved' && status !== 'rejected') {
+      return;
+    }
+
+    try {
+      const fresh = await docRef.get();
+      if (!fresh.exists) return;
+      const data = fresh.data() as
+        | {
+            fromName?: string;
+            email?: string;
+            message?: string;
+            gifts?: Array<{
+              id?: string;
+              nome?: string;
+              descricao?: string;
+              preco?: number;
+              quantidade?: number;
+              imagem?: string;
+            }>;
+            totalPrice?: number;
+            paymentId?: string | null;
+            confirmationEmailSentToBuyer?: boolean;
+            rejectedEmailSentToBuyer?: boolean;
+            emailSentToBrides?: boolean;
+          }
+        | undefined;
+      if (!data) return;
+
+      const purchaseForEmail = {
+        id: purchaseId,
+        fromName: data.fromName,
+        email: data.email,
+        message: data.message,
+        gifts: data.gifts,
+        totalPrice: data.totalPrice,
+        paymentId: data.paymentId ?? paymentId,
+      };
+
+      if (status === 'approved') {
+        if (data.confirmationEmailSentToBuyer !== true) {
+          const sent =
+            await this.emailService.sendBuyerConfirmation(purchaseForEmail);
+          if (sent) {
+            await docRef.update({ confirmationEmailSentToBuyer: true });
+          }
+        }
+
+        if (data.emailSentToBrides !== true) {
+          const sent =
+            await this.emailService.sendBridesNotification(purchaseForEmail);
+          if (sent) {
+            await docRef.update({ emailSentToBrides: true });
+          }
+        }
+      } else if (status === 'rejected') {
+        if (data.rejectedEmailSentToBuyer !== true) {
+          const sent =
+            await this.emailService.sendBuyerRejected(purchaseForEmail);
+          if (sent) {
+            await docRef.update({ rejectedEmailSentToBuyer: true });
+          }
+        }
+      }
+    } catch (error) {
+      console.error(
+        '[Email] Unexpected error sending status emails:',
+        error,
+      );
+    }
+  }
+
+  async sendThankYou(
+    purchaseId: string,
+    message: string,
+  ): Promise<{ ok: true }> {
+    const purchase = await this.getPurchase(purchaseId);
+    if (!purchase) {
+      throw new HttpException('Purchase not found', HttpStatus.NOT_FOUND);
+    }
+    const sent = await this.emailService.sendBuyerThankYou(
+      {
+        id: purchase.id,
+        fromName: purchase.fromName,
+        email: purchase.email,
+        message: purchase.message,
+        gifts: purchase.gifts,
+        totalPrice: purchase.totalPrice,
+        paymentId: purchase.paymentId,
+      },
+      message,
+    );
+    if (!sent) {
+      throw new HttpException(
+        'Failed to send thank-you email',
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+    const db = this.firebaseService.getFirestore();
+    await db.collection('purchases').doc(purchaseId).update({
+      thankYouEmailSentToBuyer: true,
+      thankYouMessage: message,
+    });
+    return { ok: true };
   }
 
   async handleWebhookNotification(paymentId: string): Promise<void> {

@@ -82,7 +82,9 @@ export class SearchController {
       return 70 + lengthRatio * 20;
     }
 
-    const searchWords = normalizedSearch.split(/\s+/).filter((w) => w.length > 0);
+    const searchWords = normalizedSearch
+      .split(/\s+/)
+      .filter((w) => w.length > 0);
     const guestWords = normalizedGuest.split(/\s+/).filter((w) => w.length > 0);
 
     if (searchWords.length > 0 && guestWords.length > 0) {
@@ -121,7 +123,10 @@ export class SearchController {
       }
     }
 
-    const distance = this.levenshteinDistance(normalizedSearch, normalizedGuest);
+    const distance = this.levenshteinDistance(
+      normalizedSearch,
+      normalizedGuest,
+    );
     const maxLen = Math.max(normalizedSearch.length, normalizedGuest.length);
     if (maxLen === 0) return 0;
 

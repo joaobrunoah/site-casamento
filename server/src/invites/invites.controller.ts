@@ -62,7 +62,10 @@ export class InvitesController {
   async getInvite(@Query('id') id: string) {
     try {
       if (!id) {
-        throw new HttpException('Invite ID is required', HttpStatus.BAD_REQUEST);
+        throw new HttpException(
+          'Invite ID is required',
+          HttpStatus.BAD_REQUEST,
+        );
       }
 
       const db = this.firebaseService.getFirestore();
@@ -96,15 +99,8 @@ export class InvitesController {
   @UseGuards(AuthGuard)
   async postInvite(@Body() body: any) {
     try {
-      const {
-        id,
-        nomeDoConvite,
-        ddi,
-        telefone,
-        grupo,
-        observacao,
-        guests,
-      } = body;
+      const { id, nomeDoConvite, ddi, telefone, grupo, observacao, guests } =
+        body;
 
       if (nomeDoConvite === undefined || nomeDoConvite === null) {
         throw new HttpException(
@@ -147,7 +143,9 @@ export class InvitesController {
           .collection('guests')
           .where('inviteId', '==', inviteId)
           .get();
-        const deletePromises = existingGuests.docs.map((doc) => doc.ref.delete());
+        const deletePromises = existingGuests.docs.map((doc) =>
+          doc.ref.delete(),
+        );
         await Promise.all(deletePromises);
       } else {
         inviteRef = await db.collection('invites').add({
@@ -200,7 +198,10 @@ export class InvitesController {
       const inviteId = id || updateData.id;
 
       if (!inviteId) {
-        throw new HttpException('Invite ID is required', HttpStatus.BAD_REQUEST);
+        throw new HttpException(
+          'Invite ID is required',
+          HttpStatus.BAD_REQUEST,
+        );
       }
 
       if (!updateData || typeof updateData !== 'object') {
@@ -307,7 +308,10 @@ export class InvitesController {
       const inviteId = id || body?.id;
 
       if (!inviteId) {
-        throw new HttpException('Invite ID is required', HttpStatus.BAD_REQUEST);
+        throw new HttpException(
+          'Invite ID is required',
+          HttpStatus.BAD_REQUEST,
+        );
       }
 
       const db = this.firebaseService.getFirestore();
@@ -365,7 +369,10 @@ export class InvitesController {
       } = body;
 
       if (!id) {
-        throw new HttpException('Invite ID is required', HttpStatus.BAD_REQUEST);
+        throw new HttpException(
+          'Invite ID is required',
+          HttpStatus.BAD_REQUEST,
+        );
       }
 
       const db = this.firebaseService.getFirestore();

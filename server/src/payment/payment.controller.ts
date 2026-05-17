@@ -46,13 +46,21 @@ export class PaymentController {
 
   @Post('create-preference')
   @HttpCode(HttpStatus.OK)
-  async createPreference(@Body() dto: CreatePreferenceDto): Promise<{ init_point: string; preference_id: string }> {
+  async createPreference(
+    @Body() dto: CreatePreferenceDto,
+  ): Promise<{ init_point: string; preference_id: string }> {
     if (!dto?.items?.length) {
-      throw new HttpException('items array is required and must not be empty', HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        'items array is required and must not be empty',
+        HttpStatus.BAD_REQUEST,
+      );
     }
     const payerEmail = dto.payer_email?.trim();
     if (payerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payerEmail)) {
-      throw new HttpException('payer_email must be a valid email address', HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        'payer_email must be a valid email address',
+        HttpStatus.BAD_REQUEST,
+      );
     }
     const items: CreatePreferenceItem[] = dto.items.map((i) => ({
       title: i.title,
@@ -84,7 +92,10 @@ export class PaymentController {
       throw new HttpException('fromName is required', HttpStatus.BAD_REQUEST);
     }
     if (!Array.isArray(dto.gifts) || dto.gifts.length === 0) {
-      throw new HttpException('gifts array is required and must not be empty', HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        'gifts array is required and must not be empty',
+        HttpStatus.BAD_REQUEST,
+      );
     }
     const id = await this.paymentService.savePurchase({
       fromName: dto.fromName.trim(),
@@ -100,13 +111,33 @@ export class PaymentController {
   @Get('purchase/:id')
   async getPurchase(@Param('id') id: string) {
     if (!id?.trim()) {
-      throw new HttpException('Purchase id is required', HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        'Purchase id is required',
+        HttpStatus.BAD_REQUEST,
+      );
     }
     const purchase = await this.paymentService.getPurchase(id.trim());
     if (!purchase) {
       throw new HttpException('Purchase not found', HttpStatus.NOT_FOUND);
     }
     return purchase;
+  }
+
+  @Post('send-thank-you')
+  @UseGuards(AuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async sendThankYou(
+    @Body() dto: { purchaseId?: string; message?: string },
+  ): Promise<{ ok: true }> {
+    const purchaseId = dto?.purchaseId?.trim();
+    const message = dto?.message?.trim();
+    if (!purchaseId) {
+      throw new HttpException('purchaseId is required', HttpStatus.BAD_REQUEST);
+    }
+    if (!message) {
+      throw new HttpException('message is required', HttpStatus.BAD_REQUEST);
+    }
+    return this.paymentService.sendThankYou(purchaseId, message);
   }
 
   @Post('webhook')
@@ -143,9 +174,11 @@ export class PaymentController {
         HttpStatus.UNAUTHORIZED,
       );
     }
-    this.paymentService.handleWebhookNotification(String(paymentId)).catch((err) => {
-      console.error('[Webhook] Error processing notification:', err);
-    });
+    this.paymentService
+      .handleWebhookNotification(String(paymentId))
+      .catch((err) => {
+        console.error('[Webhook] Error processing notification:', err);
+      });
     return { ok: true };
   }
 }

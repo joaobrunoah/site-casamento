@@ -27,7 +27,8 @@ export const DEFAULT_GIFTS_SEED: GiftSeedItem[] = [
   },
   {
     nome: 'Uber em Atenas',
-    descricao: 'Nosso transporte confortável entre aeroporto, hotel e passeios.',
+    descricao:
+      'Nosso transporte confortável entre aeroporto, hotel e passeios.',
     preco: 97,
     estoque: 4,
     imagem:
@@ -132,7 +133,8 @@ export const DEFAULT_GIFTS_SEED: GiftSeedItem[] = [
     descricao: 'Fotos profissionais para eternizar nossa lua de mel.',
     preco: 390,
     estoque: 2,
-    imagem: 'https://media.tacdn.com/media/attractions-splice-spp-674x446/12/8f/c0/e0.jpg',
+    imagem:
+      'https://media.tacdn.com/media/attractions-splice-spp-674x446/12/8f/c0/e0.jpg',
   },
   {
     nome: 'Aluguel de Carro',
@@ -166,7 +168,8 @@ export const DEFAULT_GIFTS_SEED: GiftSeedItem[] = [
       'Experiência de mergulho com instrutor e todo equipamento incluso para descobrirmos juntos o fundo do mar grego.',
     preco: 463,
     estoque: 3,
-    imagem: 'https://images.unsplash.com/photo-1551244072-5d12893278ab?w=1200&q=80',
+    imagem:
+      'https://images.unsplash.com/photo-1551244072-5d12893278ab?w=1200&q=80',
   },
   {
     nome: 'Mini Temporada em Hotel Boutique (Cota)',
