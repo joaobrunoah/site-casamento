@@ -399,6 +399,8 @@ const AdminAttendingList: React.FC = () => {
     }
 
     try {
+      const vanLabel = (v?: boolean): string => (v === undefined ? '' : v ? 'Sim' : 'Não');
+
       const workbook = XLSX.utils.book_new();
       const data: (string | number)[][] = [];
       
@@ -418,7 +420,11 @@ const AdminAttendingList: React.FC = () => {
         'Faixa Etária',
         'Custo',
         'Situação',
-        'Mesa'
+        'Mesa',
+        'Aeroporto',
+        'Data Chegada',
+        'Hora Chegada',
+        'Van Volta (Festa→Hotel)'
       ]);
       
       invitesToExport.forEach((invite) => {
@@ -430,7 +436,11 @@ const AdminAttendingList: React.FC = () => {
             invite.telefone || '',
             invite.grupo || '',
             invite.observacao || '',
-            '', '', '', '', '', ''
+            '', '', '', '', '', '',
+            invite.aeroportoChegada || '',
+            invite.dataChegada || '',
+            invite.horaChegada || '',
+            vanLabel(invite.transporteFestaHotel)
           ]);
         } else {
           data.push([
@@ -445,7 +455,11 @@ const AdminAttendingList: React.FC = () => {
             invite.guests[0].faixaEtaria || '',
             invite.guests[0].custo || '',
             invite.guests[0].situacao || '',
-            invite.guests[0].mesa || ''
+            invite.guests[0].mesa || '',
+            invite.aeroportoChegada || '',
+            invite.dataChegada || '',
+            invite.horaChegada || '',
+            vanLabel(invite.transporteFestaHotel)
           ]);
           
           for (let i = 1; i < invite.guests.length; i++) {
@@ -456,7 +470,8 @@ const AdminAttendingList: React.FC = () => {
               invite.guests[i].faixaEtaria || '',
               invite.guests[i].custo || '',
               invite.guests[i].situacao || '',
-              invite.guests[i].mesa || ''
+              invite.guests[i].mesa || '',
+              '', '', '', ''
             ]);
           }
         }
@@ -466,7 +481,7 @@ const AdminAttendingList: React.FC = () => {
       
       // Style the first row (title row) - merge A1:L1 and style
       if (!worksheet['!merges']) worksheet['!merges'] = [];
-      worksheet['!merges'].push({ s: { r: 0, c: 0 }, e: { r: 0, c: 11 } });
+      worksheet['!merges'].push({ s: { r: 0, c: 0 }, e: { r: 0, c: 15 } });
       
       // Style first row (A1)
       if (!worksheet['A1']) worksheet['A1'] = {};
@@ -477,7 +492,7 @@ const AdminAttendingList: React.FC = () => {
       };
       
       // Style header row (row 2, columns A through L)
-      const headerColumns = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'];
+      const headerColumns = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P'];
       headerColumns.forEach((col) => {
         const cellRef = `${col}2`;
         if (!worksheet[cellRef]) worksheet[cellRef] = {};
