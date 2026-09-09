@@ -48,8 +48,13 @@ height: number
 takenAt: Timestamp | null      // EXIF DateTimeOriginal
 peopleIds: string[]            // denormalized; this is what the filter reads
 faceCount: number
+facesDetectedAt: Timestamp | null   // stage-3 marker; null means not yet scanned
 createdAt: Timestamp
 ```
+
+`facesDetectedAt` exists because `faceCount: 0` is ambiguous — it cannot
+distinguish "not scanned yet" from "scanned, no faces found", which would make
+stage 3 rescan every crowd-free photo on each run.
 
 ### `people/{personId}`
 
@@ -268,13 +273,32 @@ bundles the Firebase JS SDK, so under those rules anyone could read the `faces`
 and `people` collections directly — including the raw 512-float embeddings and
 person centroids, which the API deliberately withholds.
 
-`firestore.rules` must therefore deny direct client reads on `faces` and
-`people` before this ships. All legitimate access goes through the API, which
-uses the Admin SDK and bypasses rules entirely, so nothing breaks. `photos` may
-stay readable or be locked down too; locking it down is preferred for
-consistency.
+Note that adding a narrower `match /faces/{id} { allow read: if false; }` would
+**not** fix this. Firestore evaluates rules as a union of allows: if any matching
+rule grants access, access is granted. A narrow deny cannot override the broad
+`allow read: if true`.
 
-This is a prerequisite, not a follow-up.
+The wildcard itself has to go. This is safe because the client never reads
+Firestore directly — `client/src` contains no Firestore imports and no
+`initializeApp` call, so the `firebase` package in `client/package.json` is
+currently unused. Every read already goes through the API, which uses the Admin
+SDK and bypasses rules entirely.
+
+So the rules become deny-all, and nothing breaks:
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+```
+
+This is a prerequisite, not a follow-up, and it must ship with a test that
+proves a browser client is refused.
 
 ## Testing
 
