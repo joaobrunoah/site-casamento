@@ -57,11 +57,15 @@ def download_file(service, file_id: str, destination: Path) -> Path:
     partial = destination.with_suffix(destination.suffix + ".part")
 
     request = service.files().get_media(fileId=file_id)
-    with open(partial, "wb") as handle:
-        downloader = MediaIoBaseDownload(handle, request, chunksize=DOWNLOAD_CHUNK_BYTES)
-        done = False
-        while not done:
-            _, done = downloader.next_chunk()
+    try:
+        with open(partial, "wb") as handle:
+            downloader = MediaIoBaseDownload(handle, request, chunksize=DOWNLOAD_CHUNK_BYTES)
+            done = False
+            while not done:
+                _, done = downloader.next_chunk()
+    except Exception:
+        partial.unlink(missing_ok=True)
+        raise
 
     partial.rename(destination)
     return destination

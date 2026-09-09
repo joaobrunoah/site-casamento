@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from config import Config
-from drive_sync import list_folder_images, local_path_for, read_manifest, write_manifest
+from drive_sync import download_file, list_folder_images, local_path_for, read_manifest, write_manifest
 
 
 class FakeRequest:
@@ -20,6 +20,40 @@ class FakeFiles:
     def list(self, **kwargs):
         self.calls.append(kwargs)
         return FakeRequest(self.pages[len(self.calls) - 1])
+
+    def get_media(self, fileId):
+        return FakeMediaRequest(fileId)
+
+
+class FakeMediaRequest:
+    def __init__(self, file_id):
+        self.file_id = file_id
+
+
+class FakeDownloader:
+    def __init__(self, handle, request, chunksize):
+        self.handle = handle
+        self.request = request
+        self.chunksize = chunksize
+        self.chunks_written = 0
+
+    def next_chunk(self):
+        if self.chunks_written == 0:
+            self.handle.write(b"test content")
+            self.chunks_written += 1
+            return None, False
+        else:
+            return None, True
+
+
+class FakeCrashingDownloader:
+    def __init__(self, handle, request, chunksize):
+        self.handle = handle
+        self.request = request
+        self.chunksize = chunksize
+
+    def next_chunk(self):
+        raise IOError("simulated download failure")
 
 
 class FakeService:
@@ -112,6 +146,38 @@ def test_manifest_roundtrips_the_original_drive_names(tmp_path):
 
 def test_a_missing_manifest_reads_as_empty(tmp_path):
     assert read_manifest(config_for(tmp_path)) == {}
+
+
+def test_download_file_writes_complete_file_atomically(tmp_path, monkeypatch):
+    import drive_sync
+    monkeypatch.setattr(drive_sync, "MediaIoBaseDownload", FakeDownloader)
+
+    service = FakeService([])
+    destination = tmp_path / "photo.jpg"
+
+    result = download_file(service, "file123", destination)
+
+    assert result == destination
+    assert destination.exists()
+    assert destination.read_bytes() == b"test content"
+    assert not (destination.with_suffix(destination.suffix + ".part")).exists()
+
+
+def test_download_file_leaves_no_partial_on_crash(tmp_path, monkeypatch):
+    import drive_sync
+    monkeypatch.setattr(drive_sync, "MediaIoBaseDownload", FakeCrashingDownloader)
+
+    service = FakeService([])
+    destination = tmp_path / "photo.jpg"
+
+    try:
+        download_file(service, "file123", destination)
+        assert False, "should have raised IOError"
+    except IOError:
+        pass
+
+    assert not destination.exists()
+    assert not (destination.with_suffix(destination.suffix + ".part")).exists()
 
 
 def config_for(tmp_path) -> Config:
