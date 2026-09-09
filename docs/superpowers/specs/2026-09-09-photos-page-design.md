@@ -361,6 +361,37 @@ earlier phase's output is the next phase's fixture.
 - **Egress** is the only cost that scales with visitors. At thumbnail sizes it is
   cents.
 
+## Carried Forward From Phase 1
+
+Findings the Phase 1 reviews raised that later phases must handle. Recorded here
+because they outlive the implementation workspace.
+
+**Stage 3 can undo an admin assignment — must be guarded before Phase 3 ships.**
+`03_detect_faces.py` writes face documents with an unconditional `set()`, which
+resets `personId`, `assignedBy`, and `source`. It is only reachable for a photo
+whose `facesDetectedAt` was never stamped (a mid-photo failure), so it is
+harmless today. But it is the one write path in the whole pipeline that can
+erase an assignment, and once an admin UI exists it can erase a human decision.
+It needs a "skip if `assignedBy == admin`" guard before Phase 3 ships. The guard
+costs one read per face (~8000 reads per full run), which is why it was deferred
+rather than added speculatively.
+
+**Face crops are capped at 200px, not exactly 200px.** `crop.thumbnail()` only
+ever shrinks, so a distant face in a group photo is stored at its natural smaller
+size. The Phase 3 face-chip UI must size them with CSS rather than assuming
+uniform 200x200 images.
+
+**`takenAt` is stored as a naive datetime and encoded as UTC.** Sort order is
+unaffected, but any date the Phase 3 lightbox displays will be off by the
+camera's UTC offset unless corrected at render time.
+
+**Stage 2 silently skips unrecognised file extensions.** It imports only `.jpg`,
+`.jpeg`, `.png`, `.heic`, and `.webp`. Stage 1 downloads anything Drive reports
+with an `image/` MIME type, so a `.tiff` or `.gif` would be fetched and then
+skipped without being counted or logged. Recoverable — the original stays in the
+work directory and stage 2 is idempotent, so widening the list and re-running
+picks it up — but nothing tells the operator it happened.
+
 ## Out of Scope
 
 - Albums, dates, or any grouping other than by person.
