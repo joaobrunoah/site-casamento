@@ -46,3 +46,6 @@ ui-debug.log
 
 # Claude Code
 .claude/
+
+# Subagent-driven development scratch
+.superpowers/
