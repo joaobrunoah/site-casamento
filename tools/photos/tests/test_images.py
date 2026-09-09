@@ -11,6 +11,7 @@ from images import (
     make_rendition,
     oriented_size,
     parse_exif_datetime,
+    read_taken_at,
 )
 
 
@@ -21,6 +22,24 @@ def test_parses_a_valid_exif_timestamp():
 @pytest.mark.parametrize("value", [None, "", "   ", "not a date", "2026-05-16 14:30:00"])
 def test_unusable_exif_timestamps_become_none(value):
     assert parse_exif_datetime(value) is None
+
+
+def test_read_taken_at_reads_the_exif_sub_ifd():
+    """DateTimeOriginal (36867) lives in the Exif sub-IFD, not IFD0."""
+    source = Image.new("RGB", (100, 80), "red")
+    exif = source.getexif()
+    exif[0x8769] = {36867: "2026:05:16 14:30:00"}
+
+    buffer = io.BytesIO()
+    source.save(buffer, format="JPEG", exif=exif.tobytes())
+    buffer.seek(0)
+
+    assert read_taken_at(Image.open(buffer)) == datetime(2026, 5, 16, 14, 30)
+
+
+def test_read_taken_at_returns_none_without_exif():
+    source = Image.new("RGB", (100, 80), "red")
+    assert read_taken_at(source) is None
 
 
 def test_landscape_scales_by_width():

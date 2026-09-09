@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections import defaultdict
 from typing import Iterable, Sequence
 
 import numpy as np
@@ -128,6 +129,22 @@ def plan_assignments(
             groups.setdefault(label, []).append(face["id"])
 
     return matched, [groups[key] for key in sorted(groups)]
+
+
+def photo_people(faces: Iterable[dict]) -> dict[str, list[str]]:
+    """Map each photo id to the distinct person ids among its faces.
+
+    Every photo referenced by a face is included, even one whose faces are
+    all unassigned — its entry is an empty list, which is what lets a caller
+    overwrite a stale `peopleIds` down to empty instead of leaving it dangling.
+    """
+    by_photo: dict[str, list[str]] = defaultdict(list)
+    for face in faces:
+        people = by_photo[face["photoId"]]
+        person_id = face.get("personId")
+        if person_id and person_id not in people:
+            people.append(person_id)
+    return dict(by_photo)
 
 
 def people_with_faces(faces: Iterable[dict]) -> set[str]:

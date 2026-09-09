@@ -52,6 +52,11 @@ Stages are idempotent per photo. Interrupt and re-run freely.
 Only stage 4 is expected to be re-run for tuning. It never modifies a face that
 an admin has touched, so re-running it cannot destroy manual corrections.
 
+Keep `.work/originals` on disk until stage 4 has completed — stage 3 rebuilds
+its `large` rendition from the local original rather than reading it back from
+GCS, so deleting it early makes stage 3 fail for every photo. Budget roughly
+20GB of free space for it.
+
 ## Tests
 
 ```bash

@@ -8,11 +8,14 @@ from pathlib import Path
 
 from google.cloud import firestore
 from PIL import Image
+from pillow_heif import register_heif_opener
 
 from config import Config, ConfigError
 from drive_sync import read_manifest
 from gcp import firestore_client, get_bucket, upload_bytes
 from images import encode_jpeg, get_display_name_from_manifest, make_rendition, oriented_size, read_taken_at
+
+register_heif_opener()
 
 THUMB_QUALITY = 80
 LARGE_QUALITY = 85
@@ -82,7 +85,15 @@ def main() -> int:
     db = firestore_client(config)
     manifest = read_manifest(config)
 
-    originals = sorted(p for p in config.originals_dir.iterdir() if p.suffix != ".part")
+    if not config.originals_dir.is_dir():
+        print(f"error: no originals in {config.originals_dir}; run 01_sync_drive.py first", file=sys.stderr)
+        return 1
+
+    originals = sorted(
+        p
+        for p in config.originals_dir.iterdir()
+        if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in CONTENT_TYPES
+    )
     if not originals:
         print(f"error: no originals in {config.originals_dir}; run 01_sync_drive.py first", file=sys.stderr)
         return 1

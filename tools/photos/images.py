@@ -9,6 +9,7 @@ from PIL import Image, ImageOps
 
 EXIF_DATETIME_ORIGINAL = 36867
 EXIF_FORMAT = "%Y:%m:%d %H:%M:%S"
+EXIF_IFD = 0x8769
 
 
 def parse_exif_datetime(value: str | None) -> datetime | None:
@@ -25,7 +26,8 @@ def read_taken_at(image: Image.Image) -> datetime | None:
     exif = image.getexif()
     if not exif:
         return None
-    return parse_exif_datetime(exif.get(EXIF_DATETIME_ORIGINAL))
+    sub = exif.get_ifd(EXIF_IFD)
+    return parse_exif_datetime(sub.get(EXIF_DATETIME_ORIGINAL) or exif.get(EXIF_DATETIME_ORIGINAL))
 
 
 def fit_long_edge(size: tuple[int, int], long_edge: int) -> tuple[int, int]:

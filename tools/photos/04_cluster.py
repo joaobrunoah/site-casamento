@@ -8,7 +8,7 @@ from collections import defaultdict
 
 from google.cloud import firestore
 
-from clustering import next_person_number, people_with_faces, plan_assignments, recompute_centroid
+from clustering import next_person_number, people_with_faces, photo_people, plan_assignments, recompute_centroid
 from config import Config, ConfigError
 from gcp import chunked, firestore_client
 
@@ -97,11 +97,7 @@ def refresh_people_stats(db, faces: list[dict], people: list[dict]) -> None:
 
 def backfill_photo_people(db, faces: list[dict]) -> None:
     """Rebuild photos.peopleIds from the faces collection, the source of truth."""
-    by_photo: dict[str, list[str]] = defaultdict(list)
-    for face in faces:
-        person_id = face.get("personId")
-        if person_id and person_id not in by_photo[face["photoId"]]:
-            by_photo[face["photoId"]].append(person_id)
+    by_photo = photo_people(faces)
 
     for group in chunked(list(by_photo)):
         batch = db.batch()

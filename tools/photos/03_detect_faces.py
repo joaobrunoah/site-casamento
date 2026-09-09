@@ -10,11 +10,14 @@ import numpy as np
 from google.cloud import firestore
 from insightface.app import FaceAnalysis
 from PIL import Image
+from pillow_heif import register_heif_opener
 
 from config import Config, ConfigError
 from faces import normalize_bbox, padded_crop_box
 from gcp import firestore_client, get_bucket, upload_bytes
 from images import encode_jpeg, make_rendition
+
+register_heif_opener()
 
 CROP_QUALITY = 88
 DETECTION_SIZE = (640, 640)

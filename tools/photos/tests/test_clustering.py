@@ -7,6 +7,7 @@ from clustering import (
     match_to_centroids,
     next_person_number,
     people_with_faces,
+    photo_people,
     plan_assignments,
     recompute_centroid,
 )
@@ -170,3 +171,31 @@ def test_people_with_faces_excludes_a_person_whose_last_face_was_detached():
 
 def test_people_with_faces_returns_nothing_for_no_faces():
     assert people_with_faces([]) == set()
+
+
+# --- Rebuilding photos.peopleIds from faces ------------------------------------
+
+
+def test_photo_people_collects_distinct_people_on_one_photo():
+    faces = [
+        {"photoId": "photo1", "personId": "p1"},
+        {"photoId": "photo1", "personId": "p2"},
+    ]
+    assert photo_people(faces) == {"photo1": ["p1", "p2"]}
+
+
+def test_photo_people_collapses_duplicate_person_ids_on_one_photo():
+    faces = [
+        {"photoId": "photo1", "personId": "p1"},
+        {"photoId": "photo1", "personId": "p1"},
+    ]
+    assert photo_people(faces) == {"photo1": ["p1"]}
+
+
+def test_photo_people_keeps_a_photo_with_only_unassigned_faces():
+    """The case that lets a re-run clear a photo's stale peopleIds down to empty."""
+    faces = [
+        {"photoId": "photo1", "personId": None},
+        {"photoId": "photo1", "personId": None},
+    ]
+    assert photo_people(faces) == {"photo1": []}
