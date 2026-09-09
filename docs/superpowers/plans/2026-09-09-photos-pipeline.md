@@ -21,6 +21,7 @@
 - **Renditions:** `thumb` 500px long edge at JPEG quality 80; `large` 1600px long edge at quality 85. Neither ever upscales.
 - **Face crops:** 30% padding on each side, stored at 200px.
 - **GCS layout:** `photos/{driveFileId}/original.<ext>`, `.../large.jpg`, `.../thumb.jpg`, `.../faces/{faceId}.jpg`.
+- **The bucket grants no public access.** The photos page is admin-only and Phase 2 serves short-lived V4 signed URLs. Do not add an `allUsers` binding at any point in this phase.
 - **Firestore document ids:** a photo's id is its Drive file ID.
 - **Commit after every task.**
 
@@ -284,8 +285,10 @@ Then, in the Google Cloud console:
    `roles/storage.objectAdmin`. Download its JSON key.
 2. Share the Drive photo folder with the service account's email address,
    read-only.
-3. Grant `allUsers` the `objectViewer` role on the bucket's `photos/` prefix so
-   the site can serve images without signed URLs.
+
+Do **not** grant `allUsers` any access to the bucket. The photos page is
+admin-only, and Phase 2 serves short-lived signed URLs minted with this same
+service account's private key.
 
 ## Configuration
 
@@ -1969,13 +1972,18 @@ No new code. This is where the phase either works or reveals what it got wrong, 
 
 - [ ] **Step 1: Confirm the cloud-side prerequisites**
 
-All three must be true before running anything:
+Both must be true before running anything:
 
 1. A service account exists with `roles/datastore.user` and `roles/storage.objectAdmin`, and its JSON key is on disk.
 2. The Drive photo folder is shared read-only with that service account's email.
-3. `allUsers` has `objectViewer` on the bucket's `photos/` prefix.
 
-Verify (3) after the first upload by opening a `thumb.jpg` URL in a private browser window. If it 403s, the site cannot show images and later phases are blocked.
+There is deliberately no public-access step. After the first upload, confirm the bucket is closed by opening a `thumb.jpg` URL in a private browser window:
+
+```
+https://storage.googleapis.com/<bucket>/photos/<driveFileId>/thumb.jpg
+```
+
+A **403 is the correct result**. If it renders, the bucket has a public binding that must be removed before going further — gating the page achieves nothing if the images are publicly reachable.
 
 - [ ] **Step 2: Run stage 1 and confirm the count**
 
@@ -1997,7 +2005,32 @@ Expected: roughly 2000 files, no `.part` files left behind. A count far below ex
 ./venv/bin/python 02_process.py
 ```
 
-Expected: `imported` roughly equals the file count, `failed` is 0 or a small handful of genuinely corrupt files. Then open one photo's `thumb.jpg` and `large.jpg` public URLs and confirm both render right-way-up — a sideways image means EXIF orientation is not being applied and is a bug in `make_rendition`, not a data problem.
+Expected: `imported` roughly equals the file count, `failed` is 0 or a small handful of genuinely corrupt files.
+
+Then spot-check orientation. The bucket is private, so mint a signed URL rather
+than opening a public one — this doubles as an early check that signing works
+with this key, which Phase 2 depends on entirely:
+
+```bash
+./venv/bin/python -c "
+import sys
+from datetime import timedelta
+from config import Config
+from gcp import get_bucket
+cfg = Config.from_env()
+blob = get_bucket(cfg).blob(cfg.blob_path(sys.argv[1], 'large.jpg'))
+print(blob.generate_signed_url(version='v4', expiration=timedelta(hours=1)))
+" <driveFileId>
+```
+
+Open the printed URL and confirm the photo renders right-way-up. A sideways
+image means EXIF orientation is not being applied and is a bug in
+`make_rendition`, not a data problem.
+
+If signing raises an error about credentials lacking a private key, the JSON key
+is wrong or the client was built from ADC — resolve it here rather than
+discovering it in Phase 2, where signing 2000 URLs per request is on the
+critical path.
 
 - [ ] **Step 4: Run stage 3**
 
@@ -2055,6 +2088,11 @@ git commit -m "Record tuned clustering thresholds from the first full pipeline r
 
 ## Phase Complete
 
-At this point Firestore holds `photos`, `faces`, and `people`; GCS holds three renditions per photo plus a crop per face; and the rules deny all direct client access. That is everything Phase 2 (the API) needs.
+At this point Firestore holds `photos`, `faces`, and `people`; GCS holds three renditions per photo plus a crop per face, reachable only with credentials; and the rules deny all direct client access. That is everything Phase 2 (the API) needs.
+
+Carry into Phase 2: Cloud Run must receive this service account's JSON key as a
+Secret Manager secret. Signed-URL generation there must use that key locally —
+falling back to Application Default Credentials makes `getSignedUrl` issue one
+IAM `signBlob` call per URL, which at 2000 URLs will time the request out.
 
 Phases 2 and 3 get their own plans, written once this one has run — the API plan's fixtures should be modelled on the data this phase actually produced rather than on what it was predicted to produce.

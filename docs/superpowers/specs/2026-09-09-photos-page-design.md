@@ -23,7 +23,8 @@ Four capabilities:
 | Face recognition engine | Local Python script using InsightFace (`buffalo_l`) | Best accuracy of the options, free, no new cloud account. Google Cloud Vision only returns bounding boxes and cannot match identities across photos. |
 | Where image bytes live | Bulk-copy originals from Drive into GCS; Drive is never read at runtime | ~20GB is ~$0.40/month. Avoids Drive API quotas and link expiry on every page view. |
 | Thumbnail generation | Pre-generated during import | A purely lazy endpoint would make the first visitor wait on ~2000 resizes and would hold multi-MB images in Cloud Run memory under concurrency. |
-| Page access | Fully public, like the rest of the site | Consistent with `/gifts`. Accepted tradeoff: photo URLs are public and not revocable once shared. |
+| Page access | Admin-only for now; login required | Deferred decision. Opening it to guests later is a scoped change to the route guard and the URL strategy, not a redesign. |
+| Image access | Private bucket, short-lived signed URLs | A login-gated page served from public URLs would be unlisted, not private. Signed URLs make a leaked link expire on its own. |
 | Admin operations | Merge people, rename, detach a face, assign an unassigned face | Clustering over-splits; without merge the catalog is unusable. |
 | Lightbox people display | Sidebar list with cropped face thumbnails | Needed to tell which face a name refers to when correcting mistakes. |
 | Grid data delivery | Whole index in one cached response | 2000 rows is ~80KB gzipped. Makes filtering instant. Pagination would add index config and cursor state for no benefit at this size. |
@@ -175,7 +176,10 @@ cached, so re-running stage 4 is cheap.
 New Nest module at `server/src/photos/`, following the existing modular
 controller pattern — not the legacy inline routes in `server/src/index.ts`.
 
-### Public
+All photo endpoints sit behind the existing `AuthGuard` for now. There is no
+public surface in this phase.
+
+### Catalog
 
 **`GET /photos`** — the full index, held in a module-level cache.
 
@@ -192,13 +196,24 @@ Never includes `centroid` or `embedding`.
 `photos` is sorted by `takenAt` ascending, with photos lacking EXIF dates sorted
 last by `fileName`. The client preserves this order.
 
-URLs are derived from the stored GCS object path at read time
-(`https://storage.googleapis.com/<bucket>/<path>`) rather than persisted, so
-changing bucket or CDN does not require a Firestore migration. The existing
-`FirebaseService` already builds URLs this way for gift images.
+URLs are V4 signed URLs minted at read time from the stored GCS object path,
+never persisted. The bucket grants no public access.
+
+**Signing must use a local private key, not the IAM `signBlob` API.** This is the
+sharpest operational constraint in the phase. With Application Default
+Credentials on Cloud Run, `getSignedUrl` falls back to an IAM round trip *per
+URL* — for a 2000-photo index that is 2000 network calls and the request will
+time out. Cloud Run must therefore receive the service-account JSON key as a
+secret so signing is pure local crypto (~0.3ms each, well under a second for the
+whole index).
+
+Signed URLs get a 2-hour TTL and the index response is cached for 1 hour, so the
+signing cost is paid roughly once an hour rather than per request, and no URL is
+ever served with less than an hour of life left.
 
 `version` is a monotonic counter bumped on every admin write, served as the
-response `ETag` so repeat visitors get a 304 instead of the full index.
+response `ETag`. Cache invalidation is the later of a version bump or the 1-hour
+signing window.
 
 **`GET /photos/:id/faces`** — for the lightbox sidebar.
 
@@ -228,9 +243,12 @@ resizes an image at runtime.
 ## Frontend
 
 New page at `client/src/pages/Photos.tsx` with a matching `.css`, route
-`/photos`, and a "Fotos" entry in `Navigation.tsx` gated on a new `showPhotos`
-flag in `ConfigContext` — the same pattern as the existing `showGiftsList`, so
-the page can ship dark and be revealed when the catalog is clean.
+`/photos`, redirecting to `/admin/login` when `AuthContext` reports no session.
+The "Fotos" entry in `Navigation.tsx` appears only when authenticated.
+
+No `ConfigContext` flag is added. A feature flag and an auth guard would be two
+mechanisms for one job; when the page opens to guests, the guard is what
+loosens.
 
 All API access goes through the existing `getApiUrl` and auth-header helpers in
 `client/src/utils/api.ts`.
@@ -254,17 +272,22 @@ Filtering happens in memory against the already-loaded index, so it is instant.
 Large rendition, previous/next navigation, a download-original link, and a
 sidebar listing everyone in the photo as a face crop plus name.
 
-### Admin controls
+### Editing controls
 
-Rendered in the same lightbox when `isAuthenticated`:
+Every viewer is an admin for now, so there is no second, reduced rendering to
+build or keep in sync:
 
-- Each sidebar row gains rename and detach.
+- Each sidebar row has rename and detach.
 - Below the list, a picker to add an existing person or create a new one.
 - Unassigned faces in the photo appear as a "quem é?" row.
 - Merge lives in the filter bar: select two people, merge them.
 
 There is no separate admin photos page. Corrections happen where the mistake is
 visible.
+
+When the page later opens to guests, these controls become conditional on
+`isAuthenticated`. Keeping them in one component now means that change is a
+wrapper, not a rewrite.
 
 ## Firestore Rules
 
@@ -328,15 +351,21 @@ earlier phase's output is the next phase's fixture.
 - **Clustering is imperfect on first run.** Expect an evening of merging and
   renaming. The admin tools are in v1 precisely because of this, not as a
   nice-to-have.
-- **Public bucket.** Photo URLs are effectively un-revocable once shared. This
-  was chosen deliberately for consistency with the rest of the site.
+- **The service-account private key reaches Cloud Run** as a secret, because
+  signed URLs at this volume cannot use the IAM signing API. That key can read
+  and write all of Firestore and the bucket, so it belongs in Secret Manager,
+  not an environment variable in a deploy script.
+- **Signed URLs expire mid-session.** A tab left open for two hours will show
+  broken images until reloaded. Acceptable for an admin-only tool; worth
+  revisiting if the page opens to guests.
 - **Egress** is the only cost that scales with visitors. At thumbnail sizes it is
   cents.
 
 ## Out of Scope
 
 - Albums, dates, or any grouping other than by person.
-- Guest-facing tagging. Only admins edit people.
+- Guest-facing anything. The whole page is admin-only in this iteration;
+  opening it to guests is a later, scoped change.
 - Automatic re-import on a schedule. Adding photos later means running the
   pipeline by hand.
 - Face search by uploaded photo ("find pictures of me").
