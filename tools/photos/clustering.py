@@ -130,6 +130,17 @@ def plan_assignments(
     return matched, [groups[key] for key in sorted(groups)]
 
 
+def people_with_faces(faces: Iterable[dict]) -> set[str]:
+    """Person ids that currently have at least one face assigned to them.
+
+    A person whose id is absent here has no members backing its centroid, so
+    it must not be matched against — matching a new face to an empty
+    person's stale centroid would silently resurrect a person an admin just
+    cleared out.
+    """
+    return {face["personId"] for face in faces if face.get("personId")}
+
+
 def next_person_number(names: Iterable[str]) -> int:
     """The next free N for a generated 'Pessoa N' name, so re-runs never collide."""
     used = [

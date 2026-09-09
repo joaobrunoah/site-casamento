@@ -6,6 +6,7 @@ from clustering import (
     is_pipeline_editable,
     match_to_centroids,
     next_person_number,
+    people_with_faces,
     plan_assignments,
     recompute_centroid,
 )
@@ -151,3 +152,21 @@ def test_person_numbering_continues_past_existing_names():
 
 def test_person_numbering_starts_at_one():
     assert next_person_number([]) == 1
+
+
+# --- Which people are still in use --------------------------------------------
+
+
+def test_people_with_faces_includes_a_person_with_an_assigned_face():
+    faces = [face("f1", EAST, person_id="p1")]
+    assert people_with_faces(faces) == {"p1"}
+
+
+def test_people_with_faces_excludes_a_person_whose_last_face_was_detached():
+    """An admin detaching a person's only face must drop it from the active set."""
+    faces = [face("f1", EAST, assigned_by="admin")]
+    assert people_with_faces(faces) == set()
+
+
+def test_people_with_faces_returns_nothing_for_no_faces():
+    assert people_with_faces([]) == set()

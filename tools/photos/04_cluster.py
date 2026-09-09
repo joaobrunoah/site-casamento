@@ -8,7 +8,7 @@ from collections import defaultdict
 
 from google.cloud import firestore
 
-from clustering import next_person_number, plan_assignments, recompute_centroid
+from clustering import next_person_number, people_with_faces, plan_assignments, recompute_centroid
 from config import Config, ConfigError
 from gcp import chunked, firestore_client
 
@@ -61,8 +61,15 @@ def create_people(db, groups, faces_by_id, existing_names) -> dict[str, str]:
     return assignments
 
 
-def refresh_people_stats(db, faces: list[dict]) -> None:
-    """Recompute each person's centroid and photo count from the current faces."""
+def refresh_people_stats(db, faces: list[dict], people: list[dict]) -> None:
+    """Recompute each person's centroid and photo count from the current faces.
+
+    Covers every person, not just those with faces: a person an admin has
+    emptied out (by detaching its last face) still gets its `photoCount`
+    corrected to 0 and `updatedAt` bumped. Its `centroid` field is left
+    untouched rather than cleared — the data stays available if the admin
+    later reassigns faces to that person.
+    """
     embeddings = defaultdict(list)
     photos = defaultdict(set)
     for face in faces:
@@ -73,14 +80,16 @@ def refresh_people_stats(db, faces: list[dict]) -> None:
             embeddings[person_id].append(face["embedding"])
         photos[person_id].add(face["photoId"])
 
-    for group in chunked(list(photos)):
+    all_person_ids = {person["id"] for person in people} | set(photos)
+
+    for group in chunked(list(all_person_ids)):
         batch = db.batch()
         for person_id in group:
             update = {
-                "photoCount": len(photos[person_id]),
+                "photoCount": len(photos.get(person_id, ())),
                 "updatedAt": firestore.SERVER_TIMESTAMP,
             }
-            if embeddings[person_id]:
+            if embeddings.get(person_id):
                 update["centroid"] = recompute_centroid(embeddings[person_id])
             batch.update(db.collection("people").document(person_id), update)
         batch.commit()
@@ -119,7 +128,12 @@ def main() -> int:
         print("error: no faces found; run 03_detect_faces.py first", file=sys.stderr)
         return 1
 
-    centroids = {person["id"]: person["centroid"] for person in people if person.get("centroid")}
+    active_person_ids = people_with_faces(faces)
+    centroids = {
+        person["id"]: person["centroid"]
+        for person in people
+        if person.get("centroid") and person["id"] in active_person_ids
+    }
     matched, groups = plan_assignments(
         faces, centroids, config.match_threshold, config.cluster_threshold
     )
@@ -137,7 +151,7 @@ def main() -> int:
         faces_by_id[face_id]["personId"] = person_id
 
     refreshed = list(faces_by_id.values())
-    refresh_people_stats(db, refreshed)
+    refresh_people_stats(db, refreshed, people)
     backfill_photo_people(db, refreshed)
 
     unassigned = sum(1 for face in refreshed if not face.get("personId"))
