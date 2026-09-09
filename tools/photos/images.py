@@ -60,3 +60,14 @@ def encode_jpeg(image: Image.Image, quality: int) -> bytes:
     buffer = io.BytesIO()
     image.save(buffer, format="JPEG", quality=quality, optimize=True)
     return buffer.getvalue()
+
+
+def get_display_name_from_manifest(manifest: dict, file_id: str) -> str:
+    """Get the display name from a manifest entry, raising if not found.
+
+    Raises ValueError if file_id is not in the manifest. This prevents corrupt
+    fileName values (Drive file IDs) from reaching Firestore documents.
+    """
+    if file_id not in manifest:
+        raise ValueError(f"photo {file_id} not in manifest")
+    return manifest[file_id]["name"]

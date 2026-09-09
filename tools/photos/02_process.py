@@ -12,7 +12,7 @@ from PIL import Image
 from config import Config, ConfigError
 from drive_sync import read_manifest
 from gcp import firestore_client, get_bucket, upload_bytes
-from images import encode_jpeg, make_rendition, oriented_size, read_taken_at
+from images import encode_jpeg, get_display_name_from_manifest, make_rendition, oriented_size, read_taken_at
 
 THUMB_QUALITY = 80
 LARGE_QUALITY = 85
@@ -89,8 +89,9 @@ def main() -> int:
 
     imported = skipped = failed = 0
     for index, path in enumerate(originals, start=1):
-        display_name = manifest.get(path.stem, {}).get("name", path.name)
+        file_name_for_display = path.name  # fallback for error messages only
         try:
+            display_name = get_display_name_from_manifest(manifest, path.stem)
             if process_one(path, display_name, config, bucket, db):
                 imported += 1
                 print(f"[{index}/{len(originals)}] imported {display_name}")
@@ -98,7 +99,7 @@ def main() -> int:
                 skipped += 1
         except Exception as error:  # keep going; one bad file must not stop 2000
             failed += 1
-            print(f"[{index}/{len(originals)}] FAILED {display_name}: {error}", file=sys.stderr)
+            print(f"[{index}/{len(originals)}] FAILED {file_name_for_display}: {error}", file=sys.stderr)
 
     print(f"done: {imported} imported, {skipped} already present, {failed} failed")
     return 1 if failed else 0

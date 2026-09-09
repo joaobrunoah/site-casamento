@@ -7,6 +7,7 @@ from PIL import Image
 from images import (
     encode_jpeg,
     fit_long_edge,
+    get_display_name_from_manifest,
     make_rendition,
     oriented_size,
     parse_exif_datetime,
@@ -73,3 +74,15 @@ def test_encode_jpeg_produces_decodable_bytes():
 
     assert data[:2] == b"\xff\xd8"  # JPEG start-of-image marker
     assert Image.open(io.BytesIO(data)).size == (100, 80)
+
+
+def test_gets_display_name_from_valid_manifest_entry():
+    manifest = {"file123": {"name": "wedding_photo.jpg", "id": "file123"}}
+    assert get_display_name_from_manifest(manifest, "file123") == "wedding_photo.jpg"
+
+
+def test_raises_when_manifest_entry_is_missing():
+    """Proves corrupt fileName (Drive ID form) cannot reach Firestore."""
+    manifest = {"file123": {"name": "wedding_photo.jpg"}}
+    with pytest.raises(ValueError, match="not in manifest"):
+        get_display_name_from_manifest(manifest, "missing_file_id")
