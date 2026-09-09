@@ -1,0 +1,12 @@
+google-api-python-client==2.149.0
+google-auth==2.35.0
+google-cloud-firestore==2.19.0
+google-cloud-storage==2.18.2
+insightface==0.7.3
+numpy==1.26.4
+onnxruntime==1.19.2
+opencv-python-headless==4.10.0.84
+pillow==10.4.0
+pillow-heif==0.18.0
+scikit-learn==1.5.2
+pytest==8.3.3

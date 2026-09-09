@@ -12,12 +12,14 @@
     "deploy:server": "./deploy.sh --server-only",
     "deploy:firestore": "./deploy.sh --firestore-only",
     "deploy:all": "./deploy.sh",
-    "test:docker": "cd server && ./test-docker-local.sh"
+    "test:docker": "cd server && ./test-docker-local.sh",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-project 'node --test scripts/rules.test.mjs'"
   },
   "keywords": ["casamento", "wedding", "react", "typescript", "firebase"],
   "author": "",
   "license": "ISC",
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^3.0.4",
     "firebase-tools": "^13.0.0"
   }
 }
