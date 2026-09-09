@@ -1,10 +1,16 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Allow read access to all users
+    // Every read and write goes through the Nest API, which uses the Firebase
+    // Admin SDK and bypasses these rules. No browser client touches Firestore
+    // directly, so nothing here needs to be reachable from the web SDK.
+    //
+    // This must stay deny-all: the `faces` collection holds face embeddings and
+    // `people` holds person centroids, both of which are biometric data. Rules
+    // are a union of allows, so re-introducing any broad `allow read` grant
+    // would expose them regardless of narrower deny rules added alongside it.
     match /{document=**} {
-      allow read: if true;
-      allow write: if request.auth != null;
+      allow read, write: if false;
     }
   }
 }
