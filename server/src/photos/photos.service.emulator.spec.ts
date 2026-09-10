@@ -1,0 +1,174 @@
+import { Firestore } from '@google-cloud/firestore';
+import { PhotosService } from './photos.service';
+
+const PROJECT = 'demo-test';
+
+function fakeBucket() {
+  return {
+    file(path: string) {
+      return {
+        async getSignedUrl(): Promise<[string]> {
+          return [`https://signed.example/${path}`];
+        },
+      };
+    },
+  };
+}
+
+describe('PhotosService reads (emulator)', () => {
+  let db: Firestore;
+  let service: PhotosService;
+
+  beforeAll(() => {
+    if (!process.env.FIRESTORE_EMULATOR_HOST) {
+      throw new Error('run via `npm run test:api` so the emulator is available');
+    }
+    db = new Firestore({ projectId: PROJECT });
+  });
+
+  beforeEach(async () => {
+    for (const name of ['photos', 'faces', 'people']) {
+      const docs = await db.collection(name).listDocuments();
+      await Promise.all(docs.map((d) => d.delete()));
+    }
+
+    await db.collection('people').doc('alice').set({
+      name: 'Alice',
+      coverFacePath: 'photos/p1/faces/f1.jpg',
+      photoCount: 1,
+      centroid: new Array(512).fill(0.1),
+    });
+    await db.collection('photos').doc('p1').set({
+      fileName: 'IMG_0001.jpg',
+      paths: {
+        original: 'photos/p1/original.jpg',
+        large: 'photos/p1/large.jpg',
+        thumb: 'photos/p1/thumb.jpg',
+      },
+      width: 4000,
+      height: 3000,
+      takenAt: new Date('2026-06-13T12:24:57Z'),
+      peopleIds: ['alice'],
+      faceCount: 1,
+    });
+    await db.collection('faces').doc('f1').set({
+      photoId: 'p1',
+      personId: 'alice',
+      assignedBy: 'cluster',
+      source: 'detected',
+      cropPath: 'photos/p1/faces/f1.jpg',
+      bbox: { x: 0.1, y: 0.1, w: 0.2, h: 0.2 },
+      detScore: 0.9,
+      embedding: new Array(512).fill(0.2),
+    });
+
+    service = new PhotosService(db, fakeBucket());
+  });
+
+  afterAll(async () => db.terminate());
+
+  it('returns every photo with a signed thumbnail', async () => {
+    const index = await service.getIndex();
+
+    expect(index.photos).toHaveLength(1);
+    expect(index.photos[0].id).toBe('p1');
+    expect(index.photos[0].thumbUrl).toContain('photos/p1/thumb.jpg');
+    expect(index.photos[0].peopleIds).toEqual(['alice']);
+  });
+
+  it('never exposes an embedding or a centroid', async () => {
+    const index = await service.getIndex();
+    const detail = await service.getPhoto('p1');
+
+    const dumped = JSON.stringify({ index, detail });
+    expect(dumped).not.toContain('embedding');
+    expect(dumped).not.toContain('centroid');
+  });
+
+  it('serialises takenAt as an ISO string', async () => {
+    const index = await service.getIndex();
+
+    expect(index.photos[0].takenAt).toBe('2026-06-13T12:24:57.000Z');
+  });
+
+  it('sorts photos by takenAt, undated ones last', async () => {
+    await db.collection('photos').doc('p0').set({
+      fileName: 'AAA.jpg',
+      paths: { original: 'o', large: 'l', thumb: 't' },
+      width: 1, height: 1,
+      takenAt: new Date('2026-06-13T10:00:00Z'),
+      peopleIds: [], faceCount: 0,
+    });
+    await db.collection('photos').doc('pz').set({
+      fileName: 'ZZZ.jpg',
+      paths: { original: 'o', large: 'l', thumb: 't' },
+      width: 1, height: 1,
+      takenAt: null,
+      peopleIds: [], faceCount: 0,
+    });
+
+    const index = await service.getIndex();
+
+    expect(index.photos.map((p) => p.id)).toEqual(['p0', 'p1', 'pz']);
+  });
+
+  it('lists people with a signed cover image', async () => {
+    const index = await service.getIndex();
+
+    expect(index.people).toHaveLength(1);
+    expect(index.people[0]).toMatchObject({ id: 'alice', name: 'Alice', photoCount: 1 });
+    expect(index.people[0].coverUrl).toContain('photos/p1/faces/f1.jpg');
+  });
+
+  it('returns a photo with its faces resolved to person names', async () => {
+    const detail = await service.getPhoto('p1');
+
+    expect(detail!.largeUrl).toContain('photos/p1/large.jpg');
+    expect(detail!.originalUrl).toContain('photos/p1/original.jpg');
+    expect(detail!.faces).toHaveLength(1);
+    expect(detail!.faces[0]).toMatchObject({
+      id: 'f1',
+      personId: 'alice',
+      personName: 'Alice',
+      source: 'detected',
+    });
+  });
+
+  it('includes unassigned faces so an admin can identify them', async () => {
+    await db.collection('faces').doc('f2').set({
+      photoId: 'p1',
+      personId: null,
+      assignedBy: 'cluster',
+      source: 'detected',
+      cropPath: 'photos/p1/faces/f2.jpg',
+      bbox: { x: 0.5, y: 0.5, w: 0.1, h: 0.1 },
+      detScore: 0.7,
+      embedding: new Array(512).fill(0.3),
+    });
+
+    const detail = await service.getPhoto('p1');
+
+    const unassigned = detail!.faces.find((f) => f.id === 'f2');
+    expect(unassigned).toBeDefined();
+    expect(unassigned!.personId).toBeNull();
+    expect(unassigned!.personName).toBeNull();
+  });
+
+  it('returns null for a photo that does not exist', async () => {
+    expect(await service.getPhoto('missing')).toBeNull();
+  });
+
+  it('serves the index from cache until invalidated', async () => {
+    const first = await service.getIndex();
+    await db.collection('photos').doc('p9').set({
+      fileName: 'new.jpg',
+      paths: { original: 'o', large: 'l', thumb: 't' },
+      width: 1, height: 1, takenAt: null, peopleIds: [], faceCount: 0,
+    });
+
+    expect((await service.getIndex()).photos).toHaveLength(first.photos.length);
+
+    service.invalidate();
+    expect((await service.getIndex()).photos).toHaveLength(first.photos.length + 1);
+  });
+});
