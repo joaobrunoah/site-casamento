@@ -52,7 +52,16 @@ def upload_bytes(bucket, path: str, data: bytes, content_type: str) -> str:
 
 
 def chunked(items: Iterable[T], size: int = FIRESTORE_BATCH_LIMIT) -> Iterator[list[T]]:
-    """Split an iterable into lists no larger than a Firestore batch allows."""
+    """Split an iterable into lists no larger than a Firestore batch allows.
+
+    Note that Firestore caps a transaction by total size, not only by write
+    count, and index entries count towards it. A batch of 450 deletes against
+    documents holding a 512-element array field once failed with "Transaction
+    too big" because it also had to tear down ~230,000 index entries. The
+    embedding and centroid fields are exempted from indexing in
+    firestore.indexes.json for exactly this reason; if a batch of writes ever
+    hits that error again, a large indexed field is the first thing to check.
+    """
     batch: list[T] = []
     for item in items:
         batch.append(item)
