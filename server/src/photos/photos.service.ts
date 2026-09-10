@@ -142,7 +142,11 @@ export class PhotosService {
     if (!doc.exists) return null;
     const data = doc.data()!;
 
-    const faceSnap = await this.db.collection('faces').where('photoId', '==', id).get();
+    const faceSnap = await this.db
+      .collection('faces')
+      .where('photoId', '==', id)
+      .select('personId', 'cropPath', 'bbox', 'source')
+      .get();
     const faceRows = faceSnap.docs.map((d) => {
       const f = d.data();
       return {
@@ -156,7 +160,10 @@ export class PhotosService {
 
     const personIds = [...new Set(faceRows.map((f) => f.personId).filter(Boolean))] as string[];
     const personDocs = personIds.length
-      ? await this.db.getAll(...personIds.map((p) => this.db.collection('people').doc(p)))
+      ? await this.db.getAll(
+          ...personIds.map((p) => this.db.collection('people').doc(p)),
+          { fieldMask: ['name'] },
+        )
       : [];
     const names = new Map(personDocs.map((d) => [d.id, (d.data()?.name ?? null) as string | null]));
 

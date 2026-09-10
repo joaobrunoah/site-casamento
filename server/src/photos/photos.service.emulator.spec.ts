@@ -1,4 +1,4 @@
-import { Firestore } from '@google-cloud/firestore';
+import { Firestore, Query } from '@google-cloud/firestore';
 import { PhotosService } from './photos.service';
 
 const PROJECT = 'demo-test';
@@ -83,6 +83,29 @@ describe('PhotosService reads (emulator)', () => {
     const dumped = JSON.stringify({ index, detail });
     expect(dumped).not.toContain('embedding');
     expect(dumped).not.toContain('centroid');
+  });
+
+  it('requests field-masked reads for faces and people, never full documents', async () => {
+    const selectSpy = jest.spyOn(Query.prototype, 'select');
+    const getAllSpy = jest.spyOn(Firestore.prototype, 'getAll');
+
+    await service.getPhoto('p1');
+
+    const faceSelectCall = selectSpy.mock.calls.find((args) => args.includes('personId'));
+    expect(faceSelectCall).toEqual(['personId', 'cropPath', 'bbox', 'source']);
+    expect(faceSelectCall).not.toContain('embedding');
+
+    // `doc.get()` also delegates to `firestore.getAll()` internally (with no
+    // ReadOptions), so find the call this service made explicitly for the
+    // person lookup rather than assuming call count or position.
+    const personGetAllCall = getAllSpy.mock.calls.find(
+      (args) => typeof args[args.length - 1] === 'object' && args[args.length - 1] !== null && 'fieldMask' in (args[args.length - 1] as object),
+    );
+    expect(personGetAllCall).toBeDefined();
+    expect(personGetAllCall![personGetAllCall!.length - 1]).toEqual({ fieldMask: ['name'] });
+
+    selectSpy.mockRestore();
+    getAllSpy.mockRestore();
   });
 
   it('serialises takenAt as an ISO string', async () => {
