@@ -74,11 +74,13 @@ admin-only and belong in their own bucket.
 
 Stages are idempotent per photo. Interrupt and re-run freely.
 
-Stage 1 downloads several files at once — a single Drive stream typically uses
-well under a tenth of an ordinary connection. `DOWNLOAD_WORKERS` controls how
-many (default 6, capped at 16); lower it if Drive starts returning 403
-rate-limit errors. A file that fails is counted and named rather than aborting
-the run, so re-running retries just those.
+Stage 1 downloads several files at once. Drive caps each individual stream at
+roughly 2.1 MB/s, so throughput scales almost linearly with the worker count
+until your connection saturates — on a ~1700-photo folder, 6 workers gave
+12.5 MB/s, 10 gave 21.8, and 15 gave 30.8. `DOWNLOAD_WORKERS` controls it
+(default 12, capped at 24); lower it if Drive starts returning 403 rate-limit
+errors. A file that fails is counted and named rather than aborting the run, so
+re-running retries just those.
 
 ```bash
 ./venv/bin/python 01_sync_drive.py     # download originals

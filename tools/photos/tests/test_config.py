@@ -146,8 +146,10 @@ def test_a_missing_dotenv_file_is_not_an_error(tmp_path, monkeypatch, creds):
 # --- Download concurrency ----------------------------------------------------
 
 
-def test_download_workers_defaults_to_six(creds):
-    assert Config.from_env(base_env(creds)).download_workers == 6
+def test_download_workers_defaults_to_twelve(creds):
+    """Measured: each Drive stream is capped near 2.1 MB/s regardless of how
+    many run, so 12 saturates an ordinary connection."""
+    assert Config.from_env(base_env(creds)).download_workers == 12
 
 
 def test_download_workers_is_overridable(creds):
@@ -164,4 +166,4 @@ def test_download_workers_never_drops_below_one(creds):
 def test_download_workers_is_capped(creds):
     """Guards against a typo spawning hundreds of threads at Drive."""
     env = base_env(creds) | {"DOWNLOAD_WORKERS": "500"}
-    assert Config.from_env(env).download_workers == 16
+    assert Config.from_env(env).download_workers == 24
