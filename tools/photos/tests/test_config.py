@@ -141,3 +141,27 @@ def test_a_missing_dotenv_file_is_not_an_error(tmp_path, monkeypatch, creds):
         monkeypatch.setenv(name, value)
 
     assert Config.from_env().project_id == "casamento-mari-joao"
+
+
+# --- Download concurrency ----------------------------------------------------
+
+
+def test_download_workers_defaults_to_six(creds):
+    assert Config.from_env(base_env(creds)).download_workers == 6
+
+
+def test_download_workers_is_overridable(creds):
+    env = base_env(creds) | {"DOWNLOAD_WORKERS": "10"}
+    assert Config.from_env(env).download_workers == 10
+
+
+def test_download_workers_never_drops_below_one(creds):
+    """A zero or negative value would mean 'download nothing', silently."""
+    env = base_env(creds) | {"DOWNLOAD_WORKERS": "0"}
+    assert Config.from_env(env).download_workers == 1
+
+
+def test_download_workers_is_capped(creds):
+    """Guards against a typo spawning hundreds of threads at Drive."""
+    env = base_env(creds) | {"DOWNLOAD_WORKERS": "500"}
+    assert Config.from_env(env).download_workers == 16

@@ -51,6 +51,19 @@ def local_path_for(config: Config, file_id: str, file_name: str) -> Path:
     return config.originals_dir / f"{file_id}{suffix}"
 
 
+def pending_entries(config: Config, entries: Iterable[dict]) -> list[dict]:
+    """The entries still needing download.
+
+    A `.part` file is an interrupted download, not a finished one, so it does
+    not count as present — only the renamed destination does.
+    """
+    return [
+        entry
+        for entry in entries
+        if not local_path_for(config, entry["id"], entry["name"]).exists()
+    ]
+
+
 def download_file(service, file_id: str, destination: Path) -> Path:
     """Download a Drive file, writing atomically so a crash cannot leave a partial."""
     destination.parent.mkdir(parents=True, exist_ok=True)

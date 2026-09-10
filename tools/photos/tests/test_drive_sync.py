@@ -1,7 +1,14 @@
 from pathlib import Path
 
 from config import Config
-from drive_sync import download_file, list_folder_images, local_path_for, read_manifest, write_manifest
+from drive_sync import (
+    download_file,
+    list_folder_images,
+    local_path_for,
+    pending_entries,
+    read_manifest,
+    write_manifest,
+)
 
 
 class FakeRequest:
@@ -188,3 +195,37 @@ def config_for(tmp_path) -> Config:
         credentials_path=tmp_path / "sa.json",
         work_dir=tmp_path / "work",
     )
+
+
+def test_pending_entries_skips_originals_already_on_disk(tmp_path):
+    config = config_for(tmp_path)
+    config.originals_dir.mkdir(parents=True)
+    (config.originals_dir / "have.jpg").write_bytes(b"x")
+
+    pending = pending_entries(
+        config,
+        [
+            {"id": "have", "name": "Already Here.jpg"},
+            {"id": "want", "name": "Still Missing.jpg"},
+        ],
+    )
+
+    assert [entry["id"] for entry in pending] == ["want"]
+
+
+def test_pending_entries_returns_everything_when_nothing_is_downloaded(tmp_path):
+    config = config_for(tmp_path)
+    entries = [{"id": "a", "name": "1.jpg"}, {"id": "b", "name": "2.jpg"}]
+
+    assert pending_entries(config, entries) == entries
+
+
+def test_pending_entries_ignores_a_stale_part_file(tmp_path):
+    """A .part is an interrupted download, not a finished one — refetch it."""
+    config = config_for(tmp_path)
+    config.originals_dir.mkdir(parents=True)
+    (config.originals_dir / "half.jpg.part").write_bytes(b"partial")
+
+    pending = pending_entries(config, [{"id": "half", "name": "Half.jpg"}])
+
+    assert [entry["id"] for entry in pending] == ["half"]

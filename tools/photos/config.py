@@ -13,6 +13,11 @@ from dotenv import load_dotenv
 # the same .env no matter where it is invoked from.
 ENV_FILE = Path(__file__).resolve().parent / ".env"
 
+# Drive downloads run concurrently: one stream uses a fraction of a typical
+# connection. The cap guards against a typo spawning hundreds of threads.
+DEFAULT_DOWNLOAD_WORKERS = 6
+MAX_DOWNLOAD_WORKERS = 16
+
 REQUIRED_VARS = (
     "GCP_PROJECT",
     "PHOTOS_BUCKET",
@@ -39,6 +44,7 @@ class Config:
     face_crop_padding: float = 0.3
     match_threshold: float = 0.55
     cluster_threshold: float = 0.55
+    download_workers: int = DEFAULT_DOWNLOAD_WORKERS
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Config":
@@ -66,6 +72,10 @@ class Config:
             work_dir=Path(env.get("PHOTOS_WORK_DIR", ".work")).expanduser(),
             match_threshold=float(env.get("MATCH_THRESHOLD", 0.55)),
             cluster_threshold=float(env.get("CLUSTER_THRESHOLD", 0.55)),
+            download_workers=min(
+                MAX_DOWNLOAD_WORKERS,
+                max(1, int(env.get("DOWNLOAD_WORKERS", DEFAULT_DOWNLOAD_WORKERS))),
+            ),
         )
 
     @property

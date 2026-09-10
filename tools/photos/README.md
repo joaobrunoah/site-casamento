@@ -74,6 +74,12 @@ admin-only and belong in their own bucket.
 
 Stages are idempotent per photo. Interrupt and re-run freely.
 
+Stage 1 downloads several files at once — a single Drive stream typically uses
+well under a tenth of an ordinary connection. `DOWNLOAD_WORKERS` controls how
+many (default 6, capped at 16); lower it if Drive starts returning 403
+rate-limit errors. A file that fails is counted and named rather than aborting
+the run, so re-running retries just those.
+
 ```bash
 ./venv/bin/python 01_sync_drive.py     # download originals
 ./venv/bin/python 02_process.py        # renditions + photos documents
