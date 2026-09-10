@@ -64,6 +64,28 @@ describe('TtlCache', () => {
     expect(b).toEqual(c);
   });
 
+  it('discards a build that was invalidated while it was in flight', async () => {
+    // A rebuild takes seconds. A rename landing mid-build must not be
+    // overwritten by the pre-rename result, which would then be served, and
+    // counted as a new version, for the whole TTL.
+    let builds = 0;
+    const cache = new TtlCache(60_000, async () => {
+      const n = ++builds;
+      await new Promise((r) => setTimeout(r, 20));
+      return { n };
+    });
+
+    const inFlight = cache.get();
+    await new Promise((r) => setTimeout(r, 5));
+    cache.invalidate();
+    await inFlight;
+
+    expect(await cache.get()).toEqual({ n: 2 });
+    expect(builds).toBe(2);
+    // Only the second build was installed, so only it bumped the ETag.
+    expect(cache.version).toBe(1);
+  });
+
   it('does not cache a failed build', async () => {
     let attempt = 0;
     const cache = new TtlCache(60_000, async () => {

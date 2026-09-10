@@ -137,6 +137,73 @@ describe('PhotosService mutations (emulator)', () => {
     await expect(service.addPersonToPhoto('nope', 'bob')).rejects.toThrow(/photo/i);
   });
 
+  it('refuses to assign a face to a person who does not exist, writing nothing', async () => {
+    // The person update at the end of a commit would throw on a missing
+    // document — after the face and photo writes had already landed. The
+    // admin would see a 400 over a write that actually happened.
+    await expect(service.assignFace('f1', 'ghost')).rejects.toThrow(/person/i);
+
+    const face = (await db.collection('faces').doc('f1').get()).data()!;
+    expect(face.personId).toBe('alice');
+    expect(face.assignedBy).toBe('cluster');
+    expect(await photoPeople(db, 'ph1')).toEqual(['alice']);
+  });
+
+  it('refuses to add a person who does not exist to a photo', async () => {
+    await expect(service.addPersonToPhoto('ph1', 'ghost')).rejects.toThrow(/person/i);
+
+    expect(await photoPeople(db, 'ph1')).toEqual(['alice']);
+  });
+
+  it('refuses to merge into a person who does not exist', async () => {
+    await expect(service.mergePeople('bob', 'ghost')).rejects.toThrow(/person/i);
+
+    expect((await db.collection('faces').doc('f2').get()).data()!.personId).toBe('bob');
+    expect((await db.collection('people').doc('bob').get()).exists).toBe(true);
+  });
+
+  it('gives a person created through the API a cover once a face is assigned', async () => {
+    // createPerson writes coverFacePath: null and the offline clusterer only
+    // ever sets a cover at creation, so without this the chip stays faceless
+    // however many faces are assigned.
+    const person = await service.createPerson('Vovó Lúcia');
+    expect((await db.collection('people').doc(person.id).get()).data()!.coverFacePath)
+      .toBeNull();
+
+    await service.assignFace('f1', person.id);
+
+    expect((await db.collection('people').doc(person.id).get()).data()!.coverFacePath)
+      .toBe('c1');
+    expect((await service.getIndex()).people.find((p) => p.id === person.id)!.coverUrl)
+      .toContain('c1');
+  });
+
+  it('repoints a cover at a face the person still owns', async () => {
+    await db.collection('people').doc('alice').update({ coverFacePath: 'c1' });
+    await db.collection('faces').doc('f3').set({
+      photoId: 'ph1', personId: 'alice', assignedBy: 'cluster', source: 'detected',
+      cropPath: 'c3', bbox: null, embedding: [0.3],
+    });
+
+    await service.assignFace('f1', null);
+
+    expect((await db.collection('people').doc('alice').get()).data()!.coverFacePath)
+      .toBe('c3');
+  });
+
+  it('leaves a cover alone while it still belongs to the person', async () => {
+    await db.collection('people').doc('alice').update({ coverFacePath: 'c1' });
+    await db.collection('faces').doc('f3').set({
+      photoId: 'ph2', personId: null, assignedBy: 'cluster', source: 'detected',
+      cropPath: 'c3', bbox: null, embedding: [0.3],
+    });
+
+    await service.assignFace('f3', 'alice');
+
+    expect((await db.collection('people').doc('alice').get()).data()!.coverFacePath)
+      .toBe('c1');
+  });
+
   it('keeps photoCount in step with the faces after a merge', async () => {
     await service.mergePeople('bob', 'alice');
 
@@ -147,6 +214,67 @@ describe('PhotosService mutations (emulator)', () => {
     await service.assignFace('f1', null);
 
     expect((await db.collection('people').doc('alice').get()).data()!.photoCount).toBe(0);
+  });
+
+  it('leaves a merge that fails part way through consistent and re-runnable', async () => {
+    // 61 bob photos, one face each, is 122 writes plus the delete: three more
+    // than one batch. Failing the second batch used to leave every face moved
+    // and 20-odd photos still naming bob — an invariant break the API could
+    // not repair, since the retry found no faces left to merge.
+    await Promise.all(
+      Array.from({ length: 60 }, async (_, i) => {
+        await db.collection('photos').doc(`m${i}`).set({
+          fileName: `m${i}.jpg`,
+          paths: { original: 'o', large: 'l', thumb: 't' },
+          width: 1, height: 1, takenAt: null, peopleIds: ['bob'], faceCount: 1,
+        });
+        await db.collection('faces').doc(`mf${i}`).set({
+          photoId: `m${i}`, personId: 'bob', assignedBy: 'cluster', source: 'detected',
+          cropPath: `mc${i}`, bbox: null, embedding: [0.1],
+        });
+      }),
+    );
+
+    let batches = 0;
+    const realBatch = db.batch.bind(db);
+    const spy = jest.spyOn(db, 'batch').mockImplementation(() => {
+      const batch = realBatch();
+      batches += 1;
+      if (batches === 2) {
+        (batch as any).commit = async () => {
+          throw new Error('deadline exceeded on batch 2');
+        };
+      }
+      return batch;
+    });
+
+    try {
+      await expect(service.mergePeople('bob', 'alice')).rejects.toThrow(/batch 2/);
+    } finally {
+      spy.mockRestore();
+    }
+
+    // Whatever committed must still satisfy the invariant: a photo's peopleIds
+    // is exactly the set of people its faces point at.
+    const faceSnap = await db.collection('faces').get();
+    const expected = new Map<string, Set<string>>();
+    for (const doc of faceSnap.docs) {
+      const face = doc.data();
+      const set = expected.get(face.photoId) ?? new Set<string>();
+      if (face.personId) set.add(face.personId);
+      expected.set(face.photoId, set);
+    }
+    const photoSnap = await db.collection('photos').get();
+    for (const doc of photoSnap.docs) {
+      expect(new Set(doc.data().peopleIds ?? [])).toEqual(expected.get(doc.id) ?? new Set());
+    }
+
+    // And the operation can simply be repeated to finish the job.
+    await service.mergePeople('bob', 'alice');
+
+    expect((await db.collection('people').doc('bob').get()).exists).toBe(false);
+    const after = await db.collection('faces').where('personId', '==', 'bob').get();
+    expect(after.empty).toBe(true);
   });
 
   it('invalidates the cached index on every write', async () => {

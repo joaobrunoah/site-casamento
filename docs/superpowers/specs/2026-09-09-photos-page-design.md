@@ -229,13 +229,18 @@ Includes faces with `personId == null` so an admin can identify them in place.
 |---|---|
 | `POST /photos/people` | Create a person |
 | `PATCH /photos/people/:id` | Rename |
-| `POST /photos/people/merge` | `{sourceId, targetId}` — move every face to target, recompute centroid, delete source |
+| `POST /photos/people/merge` | `{sourceId, targetId}` — move every face to target, delete source |
 | `PATCH /photos/faces/:id` | Set or clear `personId` (assign / detach) |
 | `POST /photos/:id/people` | Attach a person with no face box (creates a `source: 'manual'` face row) |
 
 Every admin write updates the affected photos' `peopleIds` in the same batch,
-sets `assignedBy: 'admin'` on touched faces, recomputes the person centroid, and
-bumps the index cache version.
+sets `assignedBy: 'admin'` on touched faces, recomputes the affected people's
+`photoCount` and `coverFacePath`, and bumps the index cache version.
+
+It does **not** recompute `centroid`. Doing so would mean loading 512-float
+embeddings into Cloud Run and running ML math in the API, both of which this
+design rules out — embeddings stay server-side and clustering stays in the
+offline script. See the operational rule this creates, below.
 
 Image bytes are always plain public GCS URLs. The server never proxies or
 resizes an image at runtime.
@@ -375,6 +380,16 @@ erase an assignment, and once an admin UI exists it can erase a human decision.
 It needs a "skip if `assignedBy == admin`" guard before Phase 3 ships. The guard
 costs one read per face (~8000 reads per full run), which is why it was deferred
 rather than added speculatively.
+
+**Admin corrections leave centroids stale — re-run stage 4 before the next
+import.** The API moves faces between people but never recomputes a person's
+`centroid`, deliberately: recomputing it server-side would pull 512-float
+embeddings into Cloud Run and put ML math in the API. The consequence is an
+operational rule. After an admin correction session, `04_cluster.py` must be
+re-run before the next photo import, or new faces are matched against
+pre-merge, pre-reassignment centroids and land on the wrong people. A merged-
+away person's centroid is gone with their document, but every person whose
+membership changed still carries the signature of the faces they used to have.
 
 **Face crops are capped at 200px, not exactly 200px.** `crop.thumbnail()` only
 ever shrinks, so a distant face in a group photo is stored at its natural smaller

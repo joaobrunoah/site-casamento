@@ -111,7 +111,11 @@ echo "🚀 Deploying to Cloud Run..."
 # PHOTOS_SIGNER_KEY_PATH points at the mounted photos-signer-key secret (see --set-secrets below):
 # signed photo URLs need a local private key, since the IAM signBlob fallback
 # makes one network call per URL and cannot serve the ~1700-photo index.
-ENV_VARS="ADMIN_USER=$ADMIN_USER,ADMIN_PASSWORD=$ADMIN_PASSWORD,GCP_PROJECT=$PROJECT_ID,GCLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_PROJECT=$PROJECT_ID,NODE_ENV=production,PHOTOS_SIGNER_KEY_PATH=/secrets/photos-signer/key.json"
+# PHOTOS_BUCKET must be the private photos bucket, never the gifts bucket the
+# Firebase app defaults to — signing against the wrong bucket yields URLs that
+# all 404. It is always sent, defaulted here so a .env.prod that predates it
+# still deploys correctly.
+ENV_VARS="ADMIN_USER=$ADMIN_USER,ADMIN_PASSWORD=$ADMIN_PASSWORD,GCP_PROJECT=$PROJECT_ID,GCLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_PROJECT=$PROJECT_ID,NODE_ENV=production,PHOTOS_SIGNER_KEY_PATH=/secrets/photos-signer/key.json,PHOTOS_BUCKET=${PHOTOS_BUCKET:-photos-mari-joao}"
 [ -n "$MERCADOPAGO_ACCESS_TOKEN" ] && ENV_VARS="$ENV_VARS,MERCADOPAGO_ACCESS_TOKEN=$MERCADOPAGO_ACCESS_TOKEN"
 [ -n "$FRONTEND_URL" ] && ENV_VARS="$ENV_VARS,FRONTEND_URL=$FRONTEND_URL"
 [ -n "$MERCADO_PAGO_SECRET_SIGNATURE" ] && ENV_VARS="$ENV_VARS,MERCADO_PAGO_SECRET_SIGNATURE=$MERCADO_PAGO_SECRET_SIGNATURE"

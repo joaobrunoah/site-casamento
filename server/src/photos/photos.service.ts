@@ -1,4 +1,4 @@
-import { DocumentReference, Firestore, Timestamp, WriteBatch } from '@google-cloud/firestore';
+import type { DocumentReference, Firestore, WriteBatch } from '@google-cloud/firestore';
 
 import { TtlCache } from './photos.cache';
 import {
@@ -15,12 +15,19 @@ import {
   PhotoIndexEntry,
   StoredFace,
 } from './photos.types';
-import { WritePlan, planAssign, planMerge } from './photos.people';
+import { FaceChange, WritePlan, planAssign, planMerge } from './photos.people';
 
+/**
+ * A Firestore Timestamp is recognised by shape, not by `instanceof`. A second
+ * copy of @google-cloud/firestore anywhere in the tree would make the class
+ * check silently false, and every photo would lose its takenAt — no error, no
+ * failing test, just a broken chronological sort.
+ */
 function toIso(value: unknown): string | null {
   if (!value) return null;
-  if (value instanceof Timestamp) return value.toDate().toISOString();
   if (value instanceof Date) return value.toISOString();
+  const stamped = value as { toDate?: () => Date };
+  if (typeof stamped.toDate === 'function') return stamped.toDate().toISOString();
   return null;
 }
 
@@ -218,25 +225,49 @@ export class PhotosService {
   ): Promise<void> {
     const writes: Array<(batch: WriteBatch) => void> = [];
 
+    const faceWrite = (change: FaceChange) => (batch: WriteBatch) =>
+      batch.update(this.db.collection('faces').doc(change.faceId), {
+        personId: change.personId,
+        // Always admin, including a detach: personId null with assignedBy
+        // 'admin' is what stops stage 4 re-attaching the face later.
+        assignedBy: 'admin',
+      });
+
     if (create) {
       writes.push((batch) => batch.set(create.ref, create.data));
     }
 
+    // Ordered photo by photo — each photo's face updates immediately followed
+    // by that photo's peopleIds — so a failure part way through a merge (484
+    // faces is ten batches) leaves a consistent prefix and an untouched
+    // suffix. Flat "all faces, then all photos" order could move every face
+    // and rewrite no photo, breaking the invariant with no way back: the
+    // retry would find the faces already moved and refuse.
+    const photoOfFace = new Map(before.map((f) => [f.id, f.photoId]));
+    const changesByPhoto = new Map<string, FaceChange[]>();
     for (const change of plan.faceChanges) {
-      writes.push((batch) =>
-        batch.update(this.db.collection('faces').doc(change.faceId), {
-          personId: change.personId,
-          // Always admin, including a detach: personId null with assignedBy
-          // 'admin' is what stops stage 4 re-attaching the face later.
-          assignedBy: 'admin',
-        }),
-      );
+      const photoId = photoOfFace.get(change.faceId);
+      if (photoId === undefined) continue;
+      const list = changesByPhoto.get(photoId) ?? [];
+      list.push(change);
+      changesByPhoto.set(photoId, list);
     }
 
     for (const [photoId, people] of plan.photoPeople) {
+      for (const change of changesByPhoto.get(photoId) ?? []) {
+        writes.push(faceWrite(change));
+      }
+      changesByPhoto.delete(photoId);
       writes.push((batch) =>
         batch.update(this.db.collection('photos').doc(photoId), { peopleIds: people }),
       );
+    }
+
+    // A face change whose photo the plan did not list would otherwise be
+    // dropped; the planners always list it, but losing a write here is worse
+    // than an unreachable loop.
+    for (const changes of changesByPhoto.values()) {
+      changes.forEach((change) => writes.push(faceWrite(change)));
     }
 
     if (plan.deletePersonId) {
@@ -253,11 +284,33 @@ export class PhotosService {
       await batch.commit();
     }
 
-    await this.refreshPhotoCounts(plan, before);
-    this.invalidate();
+    try {
+      await this.refreshPhotoCounts(plan, before);
+    } finally {
+      // The writes above are already live. Failing to invalidate here would
+      // report a 400 to the admin while serving the pre-write index for the
+      // rest of the hour.
+      this.invalidate();
+    }
   }
 
-  /** Recompute photoCount for every person the plan touched. */
+  /** Field-masked so a person's 512-float centroid is never pulled. */
+  private async assertPersonExists(personId: string): Promise<void> {
+    const [doc] = await this.db.getAll(this.db.collection('people').doc(personId), {
+      fieldMask: ['name'],
+    });
+    if (!doc.exists) throw new Error(`unknown person: ${personId}`);
+  }
+
+  /**
+   * Recompute photoCount, and repair coverFacePath, for every person the plan
+   * touched.
+   *
+   * The offline clusterer only ever sets a cover when it creates a person, so
+   * nothing else would: a person created through the API would stay faceless
+   * however many faces were assigned to them, and detaching a person's cover
+   * face would leave the chip showing a crop they no longer own.
+   */
   private async refreshPhotoCounts(plan: WritePlan, before: StoredFace[]): Promise<void> {
     const affected = new Set<string>();
     const priorOwner = new Map(before.map((f) => [f.id, f.personId]));
@@ -276,21 +329,47 @@ export class PhotosService {
 
     const faces = await this.loadFaces();
     const photosPerPerson = new Map<string, Set<string>>();
+    const cropsPerPerson = new Map<string, string[]>();
     for (const face of faces) {
       if (!face.personId) continue;
       const set = photosPerPerson.get(face.personId) ?? new Set<string>();
       set.add(face.photoId);
       photosPerPerson.set(face.personId, set);
+      if (face.cropPath) {
+        const crops = cropsPerPerson.get(face.personId) ?? [];
+        crops.push(face.cropPath);
+        cropsPerPerson.set(face.personId, crops);
+      }
     }
 
     const ids = [...affected];
     for (let i = 0; i < ids.length; i += PhotosService.BATCH_LIMIT) {
+      const chunk = ids.slice(i, i + PhotosService.BATCH_LIMIT);
+      // One field-masked read per chunk, not per person, and no centroids.
+      const current = await this.db.getAll(
+        ...chunk.map((id) => this.db.collection('people').doc(id)),
+        { fieldMask: ['coverFacePath'] },
+      );
+      const covers = new Map(
+        current.map((doc) => [doc.id, (doc.data()?.coverFacePath ?? null) as string | null]),
+      );
+
       const batch = this.db.batch();
-      for (const id of ids.slice(i, i + PhotosService.BATCH_LIMIT)) {
-        batch.update(this.db.collection('people').doc(id), {
+      for (const id of chunk) {
+        const update: Record<string, unknown> = {
           photoCount: photosPerPerson.get(id)?.size ?? 0,
           updatedAt: new Date(),
-        });
+        };
+
+        const crops = cropsPerPerson.get(id) ?? [];
+        const cover = covers.get(id) ?? null;
+        // Only rewrite a cover that is missing or points at a crop this person
+        // no longer owns; a person left with no crops keeps whatever they had.
+        if (crops.length > 0 && (!cover || !crops.includes(cover))) {
+          update.coverFacePath = crops[0];
+        }
+
+        batch.update(this.db.collection('people').doc(id), update);
       }
       await batch.commit();
     }
@@ -322,11 +401,18 @@ export class PhotosService {
   }
 
   async assignFace(faceId: string, personId: string | null): Promise<void> {
+    // Checked before anything is written: refreshPhotoCounts updates the
+    // person document, and update() on a missing document throws *after* the
+    // face and photo writes have already committed.
+    if (personId) await this.assertPersonExists(personId);
+
     const before = await this.loadFaces();
     await this.commitPlan(planAssign(before, faceId, personId), before);
   }
 
   async mergePeople(sourceId: string, targetId: string): Promise<void> {
+    if (sourceId !== targetId) await this.assertPersonExists(targetId);
+
     const before = await this.loadFaces();
     await this.commitPlan(planMerge(before, sourceId, targetId), before);
   }
@@ -334,6 +420,7 @@ export class PhotosService {
   async addPersonToPhoto(photoId: string, personId: string): Promise<string> {
     const photo = await this.db.collection('photos').doc(photoId).get();
     if (!photo.exists) throw new Error(`unknown photo: ${photoId}`);
+    await this.assertPersonExists(personId);
 
     const ref = this.db.collection('faces').doc();
     const before = await this.loadFaces();

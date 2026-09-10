@@ -28,6 +28,10 @@ The spec's `GET /photos` returns `thumbUrl` **and** `largeUrl` per photo, plus a
 
 Signing 1,734 extra URLs per rebuild and carrying ~870KB of payload buys nothing: opening a photo needs a request for its faces regardless, so the large URL rides along on a call the client was already making. Prev/next in the lightbox is unaffected for the same reason.
 
+The spec also says every admin write recomputes the person `centroid`. This API does not, and no task here adds it. A centroid is the mean of its members' 512-float embeddings, so recomputing one means loading every member embedding into Cloud Run — the memory the phase constraint forbids — and running the ML math the spec put in the offline script. What the writes do recompute is `photoCount` and `coverFacePath`.
+
+The cost is an operational rule, now recorded in the spec: after an admin correction session, stage 4 (`04_cluster.py`) must be re-run before the next photo import, or new faces are matched against pre-merge centroids.
+
 ---
 
 ### Task 1: Types and the cached index primitive

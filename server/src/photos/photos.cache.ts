@@ -11,6 +11,8 @@ export class TtlCache<T> {
   private builtAt = 0;
   private inFlight: Promise<T> | null = null;
   private versionCounter = 0;
+  /** Bumped by invalidate; a build started under an older one is discarded. */
+  private generation = 0;
 
   constructor(
     private readonly ttlMs: number,
@@ -30,11 +32,18 @@ export class TtlCache<T> {
       return this.inFlight;
     }
 
+    const generation = this.generation;
     this.inFlight = this.build()
       .then((built) => {
-        this.value = built;
-        this.builtAt = this.now();
-        this.versionCounter += 1;
+        // A build takes seconds. If a write invalidated the cache while this
+        // one was running, its result is already stale — installing it would
+        // pin stale data for a full TTL and still bump the version, making
+        // every client re-download it.
+        if (generation === this.generation) {
+          this.value = built;
+          this.builtAt = this.now();
+          this.versionCounter += 1;
+        }
         return built;
       })
       .finally(() => {
@@ -48,5 +57,6 @@ export class TtlCache<T> {
   invalidate(): void {
     this.value = null;
     this.builtAt = 0;
+    this.generation += 1;
   }
 }
