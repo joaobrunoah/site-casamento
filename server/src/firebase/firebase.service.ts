@@ -83,13 +83,26 @@ export class FirebaseService implements OnModuleInit {
 
           // Initialize with explicit project ID
           // Cloud Run provides ADC automatically, so we don't need to specify credentials
-          admin.initializeApp({
+          const signerKeyPath = process.env.PHOTOS_SIGNER_KEY_PATH;
+          const initOptions: admin.AppOptions = {
             projectId: projectId,
             storageBucket:
               process.env.FIREBASE_STORAGE_BUCKET || `${projectId}.appspot.com`,
-            // Credentials will be automatically picked up from the environment
-            // Cloud Run service account has the necessary permissions
-          });
+          };
+
+          if (signerKeyPath && require('fs').existsSync(signerKeyPath)) {
+            // A key is required for signed URLs: without one, getSignedUrl
+            // falls back to the IAM signBlob API and makes a network call per
+            // URL, which cannot serve an index of ~1700 images.
+            initOptions.credential = admin.credential.cert(signerKeyPath);
+            console.log(`🔑 Using signer key from ${signerKeyPath}`);
+          } else {
+            console.warn(
+              '⚠️  PHOTOS_SIGNER_KEY_PATH not set or missing — signed photo URLs will be unavailable',
+            );
+          }
+
+          admin.initializeApp(initOptions);
 
           console.log(
             `✅ Initialized Firebase Admin for production with project: ${projectId}`,
