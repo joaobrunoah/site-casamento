@@ -1,7 +1,9 @@
+import os
 from pathlib import Path
 
 import pytest
 
+import config
 from config import Config, ConfigError
 
 
@@ -73,3 +75,69 @@ def test_originals_dir_lives_under_work_dir(creds, tmp_path):
 def test_blob_path_joins_under_the_storage_prefix(creds):
     config = Config.from_env(base_env(creds))
     assert config.blob_path("fileid", "thumb.jpg") == "photos/fileid/thumb.jpg"
+
+
+# --- Loading a .env file -----------------------------------------------------
+
+
+def dotenv_body(creds: Path, project: str = "from-dotenv") -> str:
+    return (
+        f"GCP_PROJECT={project}\n"
+        "PHOTOS_BUCKET=bucket-from-dotenv\n"
+        "DRIVE_FOLDER_ID=folder-from-dotenv\n"
+        f"GOOGLE_APPLICATION_CREDENTIALS={creds}\n"
+    )
+
+
+def clear_required(monkeypatch) -> None:
+    for name in config.REQUIRED_VARS:
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_reads_configuration_from_a_dotenv_file(tmp_path, monkeypatch, creds):
+    env_file = tmp_path / ".env"
+    env_file.write_text(dotenv_body(creds))
+    monkeypatch.setattr(config, "ENV_FILE", env_file)
+    clear_required(monkeypatch)
+
+    result = Config.from_env()
+
+    assert result.project_id == "from-dotenv"
+    assert result.bucket_name == "bucket-from-dotenv"
+    assert result.drive_folder_id == "folder-from-dotenv"
+
+
+def test_an_exported_variable_beats_the_dotenv_file(tmp_path, monkeypatch, creds):
+    """Overriding one value for a single run must not require editing .env."""
+    env_file = tmp_path / ".env"
+    env_file.write_text(dotenv_body(creds))
+    monkeypatch.setattr(config, "ENV_FILE", env_file)
+    clear_required(monkeypatch)
+    monkeypatch.setenv("GCP_PROJECT", "from-the-shell")
+
+    result = Config.from_env()
+
+    assert result.project_id == "from-the-shell"
+    assert result.bucket_name == "bucket-from-dotenv"
+
+
+def test_an_explicit_env_never_touches_the_dotenv_file(tmp_path, monkeypatch, creds):
+    """Tests pass an explicit mapping; leaking .env into it would make them
+    pass or fail depending on the developer's machine."""
+    env_file = tmp_path / ".env"
+    env_file.write_text(dotenv_body(creds, project="should-never-be-read"))
+    monkeypatch.setattr(config, "ENV_FILE", env_file)
+    clear_required(monkeypatch)
+
+    result = Config.from_env(base_env(creds))
+
+    assert result.project_id == "casamento-mari-joao"
+    assert os.environ.get("GCP_PROJECT") is None
+
+
+def test_a_missing_dotenv_file_is_not_an_error(tmp_path, monkeypatch, creds):
+    monkeypatch.setattr(config, "ENV_FILE", tmp_path / "absent.env")
+    for name, value in base_env(creds).items():
+        monkeypatch.setenv(name, value)
+
+    assert Config.from_env().project_id == "casamento-mari-joao"

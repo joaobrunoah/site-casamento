@@ -7,6 +7,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping
 
+from dotenv import load_dotenv
+
+# Anchored to this file rather than the working directory, so every stage finds
+# the same .env no matter where it is invoked from.
+ENV_FILE = Path(__file__).resolve().parent / ".env"
+
 REQUIRED_VARS = (
     "GCP_PROJECT",
     "PHOTOS_BUCKET",
@@ -36,7 +42,11 @@ class Config:
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Config":
-        env = os.environ if env is None else env
+        if env is None:
+            # override=False: a variable exported in the shell beats the .env,
+            # so a single value can be changed for one run without editing it.
+            load_dotenv(ENV_FILE, override=False)
+            env = os.environ
 
         missing = [name for name in REQUIRED_VARS if not env.get(name)]
         if missing:
