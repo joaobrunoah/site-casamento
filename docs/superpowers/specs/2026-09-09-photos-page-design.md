@@ -407,6 +407,31 @@ skipped without being counted or logged. Recoverable — the original stays in t
 work directory and stage 2 is idempotent, so widening the list and re-running
 picks it up — but nothing tells the operator it happened.
 
+## Carried Forward From Phase 2
+
+Consequences of the API that the frontend must handle.
+
+**`PersonSummary.coverUrl` can be null.** A person created through
+`POST /photos/people` has no cover until faces are assigned to them, and a
+person whose faces were all detached keeps whichever cover they last had. The
+filter chips must render a name-only fallback rather than assuming an image.
+
+**Signed URLs expire after two hours.** A lightbox left open longer than that
+shows broken images until the page is reloaded. Acceptable for an admin-only
+tool; if the page later opens to guests, it needs a refresh path.
+
+**The index is roughly 520KB and carries an ETag.** Clients should send
+`If-None-Match` to get a 304 rather than re-downloading it on every load.
+
+**Unassigned faces come back with `personId: null` and `personName: null`.**
+There are currently 548 of them. They are included in `GET /photos/:id`
+deliberately, so the admin UI can offer a "quem é?" row.
+
+**A merge is not reversible through the API.** `mergePeople` deletes the source
+person. Splitting a wrongly-merged person means detaching its faces one at a
+time and creating a new person, so the UI should make merge feel weightier than
+rename.
+
 ## Out of Scope
 
 - Albums, dates, or any grouping other than by person.
