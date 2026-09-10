@@ -62,7 +62,7 @@ describe('PhotosService reads (emulator)', () => {
       embedding: new Array(512).fill(0.2),
     });
 
-    service = new PhotosService(db, fakeBucket());
+    service = new PhotosService(() => db, () => fakeBucket());
   });
 
   afterAll(async () => db.terminate());

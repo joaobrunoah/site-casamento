@@ -36,10 +36,20 @@ export class PhotosService {
   private readonly index: TtlCache<PhotoIndex>;
 
   constructor(
-    private readonly db: Firestore,
-    private readonly bucket: SigningBucket,
+    private readonly dbRef: () => Firestore,
+    private readonly bucketRef: () => SigningBucket,
   ) {
     this.index = new TtlCache(INDEX_CACHE_TTL_MS, () => this.buildIndex());
+  }
+
+  /** Resolved on first use: FirebaseService is not initialised until onModuleInit,
+   *  which Nest runs after every provider has been constructed. */
+  private get db(): Firestore {
+    return this.dbRef();
+  }
+
+  private get bucket(): SigningBucket {
+    return this.bucketRef();
   }
 
   async getIndex(): Promise<PhotoIndex> {

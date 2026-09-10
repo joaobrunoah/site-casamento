@@ -52,7 +52,7 @@ describe('PhotosService mutations (emulator)', () => {
       cropPath: 'c2', bbox: null, embedding: [0.2],
     });
 
-    service = new PhotosService(db, fakeBucket());
+    service = new PhotosService(() => db, () => fakeBucket());
   });
 
   afterAll(async () => db.terminate());

@@ -13,7 +13,10 @@ import { PhotosService } from './photos.service';
     {
       provide: PhotosService,
       useFactory: (firebase: FirebaseService) =>
-        new PhotosService(firebase.getFirestore() as any, firebase.getStorage().bucket() as any),
+        new PhotosService(
+          () => firebase.getFirestore() as any,
+          () => firebase.getStorage().bucket() as any,
+        ),
       inject: [FirebaseService],
     },
   ],
