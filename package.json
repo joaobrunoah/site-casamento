@@ -14,7 +14,7 @@
     "deploy:all": "./deploy.sh",
     "test:docker": "cd server && ./test-docker-local.sh",
     "test:rules": "firebase emulators:exec --only firestore --project demo-project 'node --test scripts/rules.test.mjs'",
-    "test:api": "firebase emulators:exec --only firestore --project demo-test \"cd server && npx jest --testPathIgnorePatterns=/node_modules/ -- 'emulator\\.spec\\.ts$'\""
+    "test:api": "firebase emulators:exec --only firestore --project demo-test \"cd server && npx jest --runInBand --testPathIgnorePatterns=/node_modules/ -- 'emulator\\.spec\\.ts$'\""
   },
   "keywords": ["casamento", "wedding", "react", "typescript", "firebase"],
   "author": "",

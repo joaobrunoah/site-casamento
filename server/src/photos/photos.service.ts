@@ -15,6 +15,7 @@ import {
   PhotoIndexEntry,
   StoredFace,
 } from './photos.types';
+import { WritePlan, planAssign, planMerge } from './photos.people';
 
 function toIso(value: unknown): string | null {
   if (!value) return null;
@@ -192,5 +193,145 @@ export class PhotosService {
       takenAt: toIso(data.takenAt),
       faces,
     };
+  }
+
+  /**
+   * Phase 1 hit "Transaction too big" at 450 writes against documents holding
+   * a 512-element array; people documents carry exactly that.
+   */
+  private static readonly BATCH_LIMIT = 100;
+
+  private async commitPlan(plan: WritePlan): Promise<void> {
+    const writes: Array<(batch: WriteBatch) => void> = [];
+
+    for (const change of plan.faceChanges) {
+      writes.push((batch) =>
+        batch.update(this.db.collection('faces').doc(change.faceId), {
+          personId: change.personId,
+          // Always admin, including a detach: personId null with assignedBy
+          // 'admin' is what stops stage 4 re-attaching the face later.
+          assignedBy: 'admin',
+        }),
+      );
+    }
+
+    for (const [photoId, people] of plan.photoPeople) {
+      writes.push((batch) =>
+        batch.update(this.db.collection('photos').doc(photoId), { peopleIds: people }),
+      );
+    }
+
+    if (plan.deletePersonId) {
+      writes.push((batch) =>
+        batch.delete(this.db.collection('people').doc(plan.deletePersonId!)),
+      );
+    }
+
+    for (let i = 0; i < writes.length; i += PhotosService.BATCH_LIMIT) {
+      const batch = this.db.batch();
+      for (const write of writes.slice(i, i + PhotosService.BATCH_LIMIT)) {
+        write(batch);
+      }
+      await batch.commit();
+    }
+
+    await this.refreshPhotoCounts(plan);
+    this.invalidate();
+  }
+
+  /** Recompute photoCount for every person the plan touched. */
+  private async refreshPhotoCounts(plan: WritePlan): Promise<void> {
+    const affected = new Set<string>();
+    for (const change of plan.faceChanges) {
+      if (change.personId) affected.add(change.personId);
+    }
+    for (const people of plan.photoPeople.values()) {
+      people.forEach((p) => affected.add(p));
+    }
+    if (plan.deletePersonId) affected.delete(plan.deletePersonId);
+    if (affected.size === 0) return;
+
+    const faces = await this.loadFaces();
+    const photosPerPerson = new Map<string, Set<string>>();
+    for (const face of faces) {
+      if (!face.personId) continue;
+      const set = photosPerPerson.get(face.personId) ?? new Set<string>();
+      set.add(face.photoId);
+      photosPerPerson.set(face.personId, set);
+    }
+
+    const ids = [...affected];
+    for (let i = 0; i < ids.length; i += PhotosService.BATCH_LIMIT) {
+      const batch = this.db.batch();
+      for (const id of ids.slice(i, i + PhotosService.BATCH_LIMIT)) {
+        batch.update(this.db.collection('people').doc(id), {
+          photoCount: photosPerPerson.get(id)?.size ?? 0,
+          updatedAt: new Date(),
+        });
+      }
+      await batch.commit();
+    }
+  }
+
+  async createPerson(name: string): Promise<PersonSummary> {
+    const trimmed = name.trim();
+    if (!trimmed) throw new Error('a person needs a name');
+
+    const ref = this.db.collection('people').doc();
+    await ref.set({
+      name: trimmed,
+      coverFacePath: null,
+      photoCount: 0,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    this.invalidate();
+
+    return { id: ref.id, name: trimmed, coverUrl: null, photoCount: 0 };
+  }
+
+  async renamePerson(id: string, name: string): Promise<void> {
+    const trimmed = name.trim();
+    if (!trimmed) throw new Error('a person needs a name');
+
+    await this.db.collection('people').doc(id).update({ name: trimmed, updatedAt: new Date() });
+    this.invalidate();
+  }
+
+  async assignFace(faceId: string, personId: string | null): Promise<void> {
+    await this.commitPlan(planAssign(await this.loadFaces(), faceId, personId));
+  }
+
+  async mergePeople(sourceId: string, targetId: string): Promise<void> {
+    await this.commitPlan(planMerge(await this.loadFaces(), sourceId, targetId));
+  }
+
+  async addPersonToPhoto(photoId: string, personId: string): Promise<string> {
+    const photo = await this.db.collection('photos').doc(photoId).get();
+    if (!photo.exists) throw new Error(`unknown photo: ${photoId}`);
+
+    const ref = this.db.collection('faces').doc();
+    await ref.set({
+      photoId,
+      personId,
+      assignedBy: 'admin',
+      source: 'manual',
+      bbox: null,
+      cropPath: null,
+      embedding: [],
+      detScore: 0,
+      createdAt: new Date(),
+    });
+
+    const faces = await this.loadFaces();
+    await this.commitPlan({
+      faceChanges: [{ faceId: ref.id, personId }],
+      photoPeople: new Map([[photoId, [...new Set(
+        faces.filter((f) => f.photoId === photoId && f.personId).map((f) => f.personId!),
+      )]]]),
+      deletePersonId: null,
+    });
+
+    return ref.id;
   }
 }
