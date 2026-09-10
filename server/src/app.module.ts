@@ -10,6 +10,7 @@ import { GuestsController } from './guests/guests.controller';
 import { GiftsController } from './gifts/gifts.controller';
 import { SearchController } from './search/search.controller';
 import { HealthController } from './health/health.controller';
+import { PhotosModule } from './photos/photos.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { HealthController } from './health/health.controller';
     AuthModule,
     EmailModule,
     PaymentModule,
+    PhotosModule,
   ],
   controllers: [
     ConfigController,

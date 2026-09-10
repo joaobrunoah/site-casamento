@@ -229,13 +229,18 @@ Includes faces with `personId == null` so an admin can identify them in place.
 |---|---|
 | `POST /photos/people` | Create a person |
 | `PATCH /photos/people/:id` | Rename |
-| `POST /photos/people/merge` | `{sourceId, targetId}` — move every face to target, recompute centroid, delete source |
+| `POST /photos/people/merge` | `{sourceId, targetId}` — move every face to target, delete source |
 | `PATCH /photos/faces/:id` | Set or clear `personId` (assign / detach) |
 | `POST /photos/:id/people` | Attach a person with no face box (creates a `source: 'manual'` face row) |
 
 Every admin write updates the affected photos' `peopleIds` in the same batch,
-sets `assignedBy: 'admin'` on touched faces, recomputes the person centroid, and
-bumps the index cache version.
+sets `assignedBy: 'admin'` on touched faces, recomputes the affected people's
+`photoCount` and `coverFacePath`, and bumps the index cache version.
+
+It does **not** recompute `centroid`. Doing so would mean loading 512-float
+embeddings into Cloud Run and running ML math in the API, both of which this
+design rules out — embeddings stay server-side and clustering stays in the
+offline script. See the operational rule this creates, below.
 
 Image bytes are always plain public GCS URLs. The server never proxies or
 resizes an image at runtime.
@@ -376,6 +381,16 @@ It needs a "skip if `assignedBy == admin`" guard before Phase 3 ships. The guard
 costs one read per face (~8000 reads per full run), which is why it was deferred
 rather than added speculatively.
 
+**Admin corrections leave centroids stale — re-run stage 4 before the next
+import.** The API moves faces between people but never recomputes a person's
+`centroid`, deliberately: recomputing it server-side would pull 512-float
+embeddings into Cloud Run and put ML math in the API. The consequence is an
+operational rule. After an admin correction session, `04_cluster.py` must be
+re-run before the next photo import, or new faces are matched against
+pre-merge, pre-reassignment centroids and land on the wrong people. A merged-
+away person's centroid is gone with their document, but every person whose
+membership changed still carries the signature of the faces they used to have.
+
 **Face crops are capped at 200px, not exactly 200px.** `crop.thumbnail()` only
 ever shrinks, so a distant face in a group photo is stored at its natural smaller
 size. The Phase 3 face-chip UI must size them with CSS rather than assuming
@@ -391,6 +406,31 @@ with an `image/` MIME type, so a `.tiff` or `.gif` would be fetched and then
 skipped without being counted or logged. Recoverable — the original stays in the
 work directory and stage 2 is idempotent, so widening the list and re-running
 picks it up — but nothing tells the operator it happened.
+
+## Carried Forward From Phase 2
+
+Consequences of the API that the frontend must handle.
+
+**`PersonSummary.coverUrl` can be null.** A person created through
+`POST /photos/people` has no cover until faces are assigned to them, and a
+person whose faces were all detached keeps whichever cover they last had. The
+filter chips must render a name-only fallback rather than assuming an image.
+
+**Signed URLs expire after two hours.** A lightbox left open longer than that
+shows broken images until the page is reloaded. Acceptable for an admin-only
+tool; if the page later opens to guests, it needs a refresh path.
+
+**The index is roughly 520KB and carries an ETag.** Clients should send
+`If-None-Match` to get a 304 rather than re-downloading it on every load.
+
+**Unassigned faces come back with `personId: null` and `personName: null`.**
+There are currently 548 of them. They are included in `GET /photos/:id`
+deliberately, so the admin UI can offer a "quem é?" row.
+
+**A merge is not reversible through the API.** `mergePeople` deletes the source
+person. Splitting a wrongly-merged person means detaching its faces one at a
+time and creating a new person, so the UI should make merge feel weightier than
+rename.
 
 ## Out of Scope
 

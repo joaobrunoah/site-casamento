@@ -1,0 +1,47 @@
+/** Signed image URLs live longer than the index that carries them. */
+export const SIGNED_URL_TTL_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * The index is cached for half a URL's lifetime, so a URL handed to a client
+ * always has at least an hour left on it.
+ */
+export const INDEX_CACHE_TTL_MS = 60 * 60 * 1000;
+
+/**
+ * The slice of a GCS Bucket this module needs. Declared structurally so tests
+ * can pass a fake; firebase-admin's Bucket satisfies it as-is.
+ */
+export interface SigningBucket {
+  file(path: string): {
+    getSignedUrl(opts: Record<string, unknown>): Promise<[string]>;
+  };
+}
+
+/**
+ * A V4 read signature for one object.
+ *
+ * IMPORTANT: this signs locally using the service account's private key. Under
+ * Application Default Credentials the SDK falls back to the IAM signBlob API,
+ * which costs one network round trip per URL — at index scale (~1700 URLs) the
+ * request would time out. Cloud Run therefore receives the key as a secret.
+ */
+export async function signedUrl(
+  bucket: SigningBucket,
+  path: string,
+  ttlMs: number = SIGNED_URL_TTL_MS,
+): Promise<string> {
+  const [url] = await bucket.file(path).getSignedUrl({
+    version: 'v4',
+    action: 'read',
+    expires: Date.now() + ttlMs,
+  });
+  return url;
+}
+
+export async function signedUrls(
+  bucket: SigningBucket,
+  paths: string[],
+  ttlMs: number = SIGNED_URL_TTL_MS,
+): Promise<string[]> {
+  return Promise.all(paths.map((path) => signedUrl(bucket, path, ttlMs)));
+}
