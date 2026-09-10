@@ -84,10 +84,38 @@ Stages are idempotent per photo. Interrupt and re-run freely.
 Only stage 4 is expected to be re-run for tuning. It never modifies a face that
 an admin has touched, so re-running it cannot destroy manual corrections.
 
-Keep `.work/originals` on disk until stage 4 has completed — stage 3 rebuilds
-its `large` rendition from the local original rather than reading it back from
-GCS, so deleting it early makes stage 3 fail for every photo. Budget roughly
-20GB of free space for it.
+### Disk space
+
+`.work/originals` holds a full copy of the Drive folder — budget for the whole
+thing, plus headroom. Stage 3 rebuilds its `large` rendition from the local
+original rather than reading it back from GCS, so the originals must survive
+until **stage 3** finishes. Stage 4 touches only Firestore, so once stage 3
+reports done you can reclaim the space immediately:
+
+```bash
+rm -rf .work/originals
+```
+
+`PHOTOS_WORK_DIR` can point anywhere, including an external drive, if the
+internal disk is tight.
+
+To find out what you actually need before downloading anything, total the folder
+from Drive's own listing — it reports sizes, so this costs one API call and no
+bandwidth:
+
+```bash
+./venv/bin/python -c "
+from config import Config
+from gcp import drive_service
+from drive_sync import list_folder_images
+cfg = Config.from_env()
+sizes = [int(e.get('size', 0)) for e in list_folder_images(drive_service(cfg), cfg.drive_folder_id)]
+print(f'{len(sizes)} images, {sum(sizes) / 1e9:.1f} GB')
+"
+```
+
+Stage 1 is resumable and writes each file atomically, so running out of disk
+mid-download is recoverable: free space and run it again.
 
 ## Tests
 
