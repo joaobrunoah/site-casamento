@@ -25,6 +25,13 @@ ENV_FILE = Path(__file__).resolve().parent / ".env"
 DEFAULT_DOWNLOAD_WORKERS = 12
 MAX_DOWNLOAD_WORKERS = 24
 
+# Stage 2 threads. Each holds a decoded bitmap while it works — a 16MP JPEG is
+# roughly 70-100MB once decoded — so this cap is set by memory, not by core
+# count. Threads rather than processes because Pillow releases the GIL during
+# decode and resize, and the ~16.5MB of uploads per photo release it entirely.
+DEFAULT_PROCESS_WORKERS = 6
+MAX_PROCESS_WORKERS = 12
+
 REQUIRED_VARS = (
     "GCP_PROJECT",
     "PHOTOS_BUCKET",
@@ -52,6 +59,7 @@ class Config:
     match_threshold: float = 0.55
     cluster_threshold: float = 0.55
     download_workers: int = DEFAULT_DOWNLOAD_WORKERS
+    process_workers: int = DEFAULT_PROCESS_WORKERS
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Config":
@@ -82,6 +90,10 @@ class Config:
             download_workers=min(
                 MAX_DOWNLOAD_WORKERS,
                 max(1, int(env.get("DOWNLOAD_WORKERS", DEFAULT_DOWNLOAD_WORKERS))),
+            ),
+            process_workers=min(
+                MAX_PROCESS_WORKERS,
+                max(1, int(env.get("PROCESS_WORKERS", DEFAULT_PROCESS_WORKERS))),
             ),
         )
 

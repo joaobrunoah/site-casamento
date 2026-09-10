@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from google.cloud import firestore
@@ -26,6 +28,32 @@ CONTENT_TYPES = {
     ".heic": "image/heic",
     ".webp": "image/webp",
 }
+
+
+# The Cloud clients are documented as thread-safe, but a client per worker
+# costs nothing here and removes the question entirely — matching stage 1,
+# where googleapiclient genuinely is not thread-safe.
+_thread_state = threading.local()
+
+
+def _clients_for_this_thread(config: Config):
+    bucket = getattr(_thread_state, "bucket", None)
+    if bucket is None:
+        bucket = get_bucket(config)
+        _thread_state.bucket = bucket
+        _thread_state.db = firestore_client(config)
+    return _thread_state.bucket, _thread_state.db
+
+
+def _import_original(config: Config, manifest: dict, path: Path) -> tuple[Path, str, bool]:
+    """Import one original in a worker thread.
+
+    Returns (path, display_name, imported) — imported is False when the photo
+    already had a Firestore document.
+    """
+    bucket, db = _clients_for_this_thread(config)
+    display_name = get_display_name_from_manifest(manifest, path.stem)
+    return path, display_name, process_one(path, display_name, config, bucket, db)
 
 
 def process_one(path: Path, display_name: str, config: Config, bucket, db) -> bool:
@@ -81,8 +109,6 @@ def main() -> int:
         print(f"error: {error}", file=sys.stderr)
         return 1
 
-    bucket = get_bucket(config)
-    db = firestore_client(config)
     manifest = read_manifest(config)
 
     if not config.originals_dir.is_dir():
@@ -98,21 +124,34 @@ def main() -> int:
         print(f"error: no originals in {config.originals_dir}; run 01_sync_drive.py first", file=sys.stderr)
         return 1
 
+    print(f"{len(originals)} originals, {config.process_workers} at a time")
+
     imported = skipped = failed = 0
-    for index, path in enumerate(originals, start=1):
-        file_name_for_display = path.name  # fallback for error messages only
-        try:
-            display_name = get_display_name_from_manifest(manifest, path.stem)
-            if process_one(path, display_name, config, bucket, db):
-                imported += 1
-                print(f"[{index}/{len(originals)}] imported {display_name}")
+    with ThreadPoolExecutor(max_workers=config.process_workers) as pool:
+        futures = {
+            pool.submit(_import_original, config, manifest, path): path
+            for path in originals
+        }
+        for position, future in enumerate(as_completed(futures), start=1):
+            path = futures[future]
+            try:
+                _, display_name, was_imported = future.result()
+            except Exception as error:  # one bad file must not stop ~2000
+                failed += 1
+                print(
+                    f"[{position}/{len(originals)}] FAILED {path.name}: {error}",
+                    file=sys.stderr,
+                )
             else:
-                skipped += 1
-        except Exception as error:  # keep going; one bad file must not stop 2000
-            failed += 1
-            print(f"[{index}/{len(originals)}] FAILED {file_name_for_display}: {error}", file=sys.stderr)
+                if was_imported:
+                    imported += 1
+                    print(f"[{position}/{len(originals)}] imported {display_name}")
+                else:
+                    skipped += 1
 
     print(f"done: {imported} imported, {skipped} already present, {failed} failed")
+    if failed:
+        print("re-run to retry the failures", file=sys.stderr)
     return 1 if failed else 0
 
 

@@ -167,3 +167,27 @@ def test_download_workers_is_capped(creds):
     """Guards against a typo spawning hundreds of threads at Drive."""
     env = base_env(creds) | {"DOWNLOAD_WORKERS": "500"}
     assert Config.from_env(env).download_workers == 24
+
+
+# --- Stage 2 concurrency -----------------------------------------------------
+
+
+def test_process_workers_defaults_to_six(creds):
+    assert Config.from_env(base_env(creds)).process_workers == 6
+
+
+def test_process_workers_is_overridable(creds):
+    env = base_env(creds) | {"PROCESS_WORKERS": "3"}
+    assert Config.from_env(env).process_workers == 3
+
+
+def test_process_workers_never_drops_below_one(creds):
+    env = base_env(creds) | {"PROCESS_WORKERS": "0"}
+    assert Config.from_env(env).process_workers == 1
+
+
+def test_process_workers_is_capped(creds):
+    """Each worker holds a decoded bitmap (~100MB for a 16MP JPEG), so this
+    cap is set by memory, not by core count."""
+    env = base_env(creds) | {"PROCESS_WORKERS": "500"}
+    assert Config.from_env(env).process_workers == 12

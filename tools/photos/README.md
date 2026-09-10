@@ -84,10 +84,16 @@ re-running retries just those.
 
 ```bash
 ./venv/bin/python 01_sync_drive.py     # download originals
-./venv/bin/python 02_process.py        # renditions + photos documents
+./venv/bin/python 02_process.py        # renditions + photos documents (parallel)
 ./venv/bin/python 03_detect_faces.py   # face crops + embeddings
 ./venv/bin/python 04_cluster.py        # group faces into people
 ```
+
+Stage 2 also runs several photos at once, set by `PROCESS_WORKERS` (default 6,
+capped at 12). It is a mix of CPU work (decode, two resizes, two re-encodes) and
+network (~16.5MB uploaded per photo), and threads suit it because Pillow
+releases the GIL while decoding and resizing. The cap is set by memory rather
+than cores: each worker holds a decoded bitmap, around 70-100MB for a 16MP JPEG.
 
 Only stage 4 is expected to be re-run for tuning. It never modifies a face that
 an admin has touched, so re-running it cannot destroy manual corrections.
