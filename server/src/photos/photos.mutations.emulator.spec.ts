@@ -143,6 +143,12 @@ describe('PhotosService mutations (emulator)', () => {
     expect((await db.collection('people').doc('alice').get()).data()!.photoCount).toBe(2);
   });
 
+  it('recounts photoCount for the person who lost a face', async () => {
+    await service.assignFace('f1', null);
+
+    expect((await db.collection('people').doc('alice').get()).data()!.photoCount).toBe(0);
+  });
+
   it('invalidates the cached index on every write', async () => {
     const before = await service.getIndex();
     await service.renamePerson('alice', 'Changed');

@@ -1,4 +1,4 @@
-import { Firestore, Timestamp, WriteBatch } from '@google-cloud/firestore';
+import { DocumentReference, Firestore, Timestamp, WriteBatch } from '@google-cloud/firestore';
 
 import { TtlCache } from './photos.cache';
 import {
@@ -201,8 +201,16 @@ export class PhotosService {
    */
   private static readonly BATCH_LIMIT = 100;
 
-  private async commitPlan(plan: WritePlan): Promise<void> {
+  private async commitPlan(
+    plan: WritePlan,
+    before: StoredFace[],
+    create?: { ref: DocumentReference; data: Record<string, unknown> },
+  ): Promise<void> {
     const writes: Array<(batch: WriteBatch) => void> = [];
+
+    if (create) {
+      writes.push((batch) => batch.set(create.ref, create.data));
+    }
 
     for (const change of plan.faceChanges) {
       writes.push((batch) =>
@@ -235,15 +243,20 @@ export class PhotosService {
       await batch.commit();
     }
 
-    await this.refreshPhotoCounts(plan);
+    await this.refreshPhotoCounts(plan, before);
     this.invalidate();
   }
 
   /** Recompute photoCount for every person the plan touched. */
-  private async refreshPhotoCounts(plan: WritePlan): Promise<void> {
+  private async refreshPhotoCounts(plan: WritePlan, before: StoredFace[]): Promise<void> {
     const affected = new Set<string>();
+    const priorOwner = new Map(before.map((f) => [f.id, f.personId]));
     for (const change of plan.faceChanges) {
       if (change.personId) affected.add(change.personId);
+      const prior = priorOwner.get(change.faceId);
+      // The person who just lost this face also needs recounting — they may
+      // now be at zero, and nothing else in the plan mentions them.
+      if (prior) affected.add(prior);
     }
     for (const people of plan.photoPeople.values()) {
       people.forEach((p) => affected.add(p));
@@ -299,11 +312,13 @@ export class PhotosService {
   }
 
   async assignFace(faceId: string, personId: string | null): Promise<void> {
-    await this.commitPlan(planAssign(await this.loadFaces(), faceId, personId));
+    const before = await this.loadFaces();
+    await this.commitPlan(planAssign(before, faceId, personId), before);
   }
 
   async mergePeople(sourceId: string, targetId: string): Promise<void> {
-    await this.commitPlan(planMerge(await this.loadFaces(), sourceId, targetId));
+    const before = await this.loadFaces();
+    await this.commitPlan(planMerge(before, sourceId, targetId), before);
   }
 
   async addPersonToPhoto(photoId: string, personId: string): Promise<string> {
@@ -311,25 +326,23 @@ export class PhotosService {
     if (!photo.exists) throw new Error(`unknown photo: ${photoId}`);
 
     const ref = this.db.collection('faces').doc();
-    await ref.set({
-      photoId,
-      personId,
-      assignedBy: 'admin',
-      source: 'manual',
-      bbox: null,
-      cropPath: null,
-      embedding: [],
-      detScore: 0,
-      createdAt: new Date(),
-    });
+    const before = await this.loadFaces();
 
-    const faces = await this.loadFaces();
-    await this.commitPlan({
-      faceChanges: [{ faceId: ref.id, personId }],
-      photoPeople: new Map([[photoId, [...new Set(
-        faces.filter((f) => f.photoId === photoId && f.personId).map((f) => f.personId!),
-      )]]]),
-      deletePersonId: null,
+    // Plan against the face as it will exist, so the shared planner computes
+    // peopleIds rather than a second copy of that logic living here.
+    const pending: StoredFace = {
+      id: ref.id, photoId, personId: null,
+      assignedBy: 'admin', source: 'manual', cropPath: null, bbox: null,
+    };
+    const plan = planAssign([...before, pending], ref.id, personId);
+
+    await this.commitPlan(plan, [...before, pending], {
+      ref,
+      data: {
+        photoId, personId, assignedBy: 'admin', source: 'manual',
+        bbox: null, cropPath: null, embedding: [], detScore: 0,
+        createdAt: new Date(),
+      },
     });
 
     return ref.id;
