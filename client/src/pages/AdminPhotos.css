@@ -99,8 +99,23 @@
 
 .face-grid-layout { display: flex; gap: 16px; align-items: flex-start; }
 
+.face-grid-column { flex: 1; display: flex; flex-direction: column; gap: 12px; }
+
+.face-grid-more {
+  align-self: center;
+  padding: 10px 20px;
+  border: 1px solid #DCAE9D;
+  border-radius: 8px;
+  background: #fff;
+  color: #b0715a;
+  font-family: inherit;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.face-grid-more:hover { background: #fff4f0; }
+
 .face-grid {
-  flex: 1;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   gap: 8px;

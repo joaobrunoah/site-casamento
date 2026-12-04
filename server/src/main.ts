@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import * as dotenv from 'dotenv';
+import compression from 'compression';
 import * as path from 'path';
 import * as fs from 'fs';
 
@@ -42,6 +43,10 @@ async function bootstrap() {
     console.log('🔧 Creating NestJS application...');
     const app = await NestFactory.create(AppModule);
     console.log('✅ NestJS application created successfully');
+
+    // The photo index is ~1MB of JSON (two long signed URLs per photo);
+    // gzip cuts it to a fraction for guests on mobile networks.
+    app.use(compression());
 
     // Enable CORS
     app.enableCors({

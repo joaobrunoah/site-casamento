@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { AdminFace } from '../../utils/photosApi';
 
+/** How many faces show at first and how many each "Ver mais" adds. */
+const PAGE_SIZE = 10;
+
 interface Props {
   faces: AdminFace[];
   selected: Set<string>;
@@ -14,23 +17,35 @@ interface Props {
  */
 const FaceGrid: React.FC<Props> = ({ faces, selected, onToggle }) => {
   const [preview, setPreview] = useState<AdminFace | null>(null);
+  // Not reset when `faces` changes, so a reload after an edit keeps the
+  // admin's place. Callers key the grid by person to start over at 10.
+  const [visible, setVisible] = useState(PAGE_SIZE);
+  const shown = faces.slice(0, visible);
+  const remaining = faces.length - shown.length;
 
   return (
     <div className="face-grid-layout">
-      <div className="face-grid">
-        {faces.map((face) => (
-          <button
-            key={face.id}
-            className={`face-tile ${selected.has(face.id) ? 'selected' : ''}`}
-            onMouseEnter={() => setPreview(face)}
-            onClick={() => {
-              setPreview(face);
-              onToggle(face.id);
-            }}
-          >
-            {face.cropUrl ? <img src={face.cropUrl} alt="" loading="lazy" /> : <span>sem recorte</span>}
+      <div className="face-grid-column">
+        <div className="face-grid">
+          {shown.map((face) => (
+            <button
+              key={face.id}
+              className={`face-tile ${selected.has(face.id) ? 'selected' : ''}`}
+              onMouseEnter={() => setPreview(face)}
+              onClick={() => {
+                setPreview(face);
+                onToggle(face.id);
+              }}
+            >
+              {face.cropUrl ? <img src={face.cropUrl} alt="" loading="lazy" /> : <span>sem recorte</span>}
+            </button>
+          ))}
+        </div>
+        {remaining > 0 && (
+          <button className="face-grid-more" onClick={() => setVisible((v) => v + PAGE_SIZE)}>
+            Ver mais ({remaining} {remaining === 1 ? 'restante' : 'restantes'})
           </button>
-        ))}
+        )}
       </div>
       <aside className="face-preview">
         {preview?.thumbUrl ? (

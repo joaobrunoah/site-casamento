@@ -172,7 +172,7 @@ const AdminPhotoPerson: React.FC = () => {
         </div>
       )}
 
-      <FaceGrid faces={faces} selected={selected} onToggle={toggle} />
+      <FaceGrid key={id} faces={faces} selected={selected} onToggle={toggle} />
 
       {picking === 'merge' && (
         <PersonPicker
