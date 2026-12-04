@@ -84,12 +84,16 @@ request returns 401 (fail closed).
 Derived from the cached admin index, with these rules:
 
 - `people` excludes hidden people.
-- `people` excludes unnamed people whose `coverUrl` is null (nothing to show).
+- `people` excludes unnamed people whose `coverUrl` is null (nothing to show),
+  and anyone with `photoCount == 0` (a filter that matches nothing).
 - `name` is `null` for unnamed people.
 - Each photo's `peopleIds` drops any person excluded above.
 - `largeUrl` is included so the lightbox and download need no second request.
-  This doubles URL signing for the guest index (~4000 signatures), still well
-  under a second with local-key signing.
+  It is signed with `responseDisposition: attachment`, so following the link
+  downloads the file while `<img>` tags still render it. The admin index gains
+  the same field (both are derived from one cached build). This doubles URL
+  signing per index build (~4000 signatures), still well under a second with
+  local-key signing.
 - Never includes embeddings, centroids, face boxes, or original URLs.
 
 The client uses a 401 from this endpoint as its "wrong password" signal. There is
@@ -113,9 +117,9 @@ index's `PersonSummary` gains `hidden: boolean` and `named: boolean`.
 
 `POST /photos/faces/assign` replaces calling `PATCH /photos/faces/:id` in a loop.
 It reuses the existing mutation planner, so every affected photo's `peopleIds`
-and every affected person's `photoCount` and cover update in one batch, and the
-index version bumps once. Firestore batches cap at 500 writes; a request with
-more faces than fit is split into consecutive batches. Assigning a dismissed face
+and every affected person's `photoCount` and cover update together, and the
+index cache is invalidated once. The existing `commitPlan` already splits writes
+into batches of 100, ordered photo by photo. Assigning a dismissed face
 clears `dismissed`.
 
 `POST /photos/faces/dismiss` with `dismissed: true` also clears `personId`
@@ -227,7 +231,7 @@ image shows a neutral placeholder.
   cover excluded; no embedding, centroid, bbox, or original URL present.
 - Batch assign and dismiss (emulator-backed, like the existing mutation tests):
   `photos.peopleIds` stays consistent with `faces`, `photoCount` updates, one
-  version bump, and requests over 500 writes split correctly.
+  invalidation, and unknown face ids rejected before anything is written.
 
 **Pipeline (pytest).**
 - Stage 3 skips faces with `assignedBy == 'admin'`.
@@ -237,8 +241,11 @@ image shows a neutral placeholder.
 
 ## Operational Steps
 
-- Set `GUEST_PHOTOS_PASSWORD` on Cloud Run (Secret Manager, like the signing
-  key) and add it to `server/.env.example`.
+- Set `GUEST_PHOTOS_PASSWORD` in `server/.env.prod`; `deploy-cloudrun.sh`
+  passes it to Cloud Run the same way it passes `ADMIN_PASSWORD`. Add it to
+  `server/.env.example`.
+- The client sends the password URI-encoded (`encodeURIComponent`) because HTTP
+  header values cannot carry accented characters; the guard decodes it.
 - Share the password with guests (invitation, WhatsApp group).
 - Changing the password logs every guest out on their next visit.
 
@@ -250,8 +257,8 @@ image shows a neutral placeholder.
   photos out of search engines and away from casual strangers.
 - **Unnamed people's faces are visible to guests.** By decision; the admin can
   hide anyone.
-- **The guest index is larger than the admin one** (it carries `largeUrl`).
-  Roughly 700-800KB uncompressed; served gzipped and cached with `ETag`.
+- **Both indexes grow** by one signed URL per photo (`largeUrl`). Roughly
+  700-800KB uncompressed; served with an `ETag`.
 
 ## Out of Scope
 
