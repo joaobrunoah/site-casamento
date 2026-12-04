@@ -79,6 +79,10 @@ const json = (method: string, body: unknown): RequestInit => ({ method, body: JS
 
 export const fetchAdminIndex = () => adminRequest<AdminIndex>('photos');
 
+/** The detail endpoint signs without a download disposition, so it opens inline. */
+export const fetchPhotoLargeUrl = (id: string) =>
+  adminRequest<{ largeUrl: string }>(`photos/${encodeURIComponent(id)}`).then((r) => r.largeUrl);
+
 export const fetchPersonFaces = (id: string) =>
   adminRequest<{ faces: AdminFace[] }>(`photos/people/${encodeURIComponent(id)}/faces`).then((r) => r.faces);
 

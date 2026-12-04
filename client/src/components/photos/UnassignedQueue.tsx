@@ -6,6 +6,7 @@ import {
   createPerson,
   dismissFaces,
   fetchAdminIndex,
+  fetchPhotoLargeUrl,
   fetchUnassignedFaces,
 } from '../../utils/photosApi';
 import FaceGrid from './FaceGrid';
@@ -58,7 +59,17 @@ const UnassignedQueue: React.FC = () => {
   const openPhoto = () => {
     const face = faces.find((f) => f.id === ids[0]);
     const photo = face && index.photos.find((p) => p.id === face.photoId);
-    if (photo) window.open(photo.largeUrl, '_blank', 'noopener');
+    if (!photo) return;
+    // Opened synchronously so popup blockers allow it; navigated once the URL is signed.
+    const win = window.open('', '_blank');
+    fetchPhotoLargeUrl(photo.id)
+      .then((url) => {
+        if (win) win.location.href = url;
+      })
+      .catch((e: Error) => {
+        win?.close();
+        setError(e.message);
+      });
   };
 
   return (

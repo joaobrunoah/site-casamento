@@ -45,7 +45,7 @@
 
 .photos-sticky {
   position: sticky;
-  top: 0;
+  top: 70px; /* below the sticky site header */
   z-index: 5;
   background: #faf9f7;
   padding-bottom: 8px;

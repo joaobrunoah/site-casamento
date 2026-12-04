@@ -80,12 +80,13 @@ const AdminPhotoPerson: React.FC = () => {
     });
   };
 
-  const moveTo = (personId: string) =>
-    run(async () => {
+  const moveTo = (personId: string) => {
+    setPicking(null);
+    return run(async () => {
       await assignFaces(Array.from(selected), personId);
-      setPicking(null);
       await reload();
     });
+  };
 
   const target = mergeTarget ? index.people.find((p) => p.id === mergeTarget) : null;
 
@@ -192,14 +193,14 @@ const AdminPhotoPerson: React.FC = () => {
           title={`Mover ${selected.size} rostos para...`}
           allowCreate
           onPick={moveTo}
-          onCreate={(newName) =>
-            run(async () => {
+          onCreate={(newName) => {
+            setPicking(null);
+            return run(async () => {
               const created = await createPerson(newName);
               await assignFaces(Array.from(selected), created.id);
-              setPicking(null);
               await reload();
-            })
-          }
+            });
+          }}
           onClose={() => setPicking(null)}
         />
       )}

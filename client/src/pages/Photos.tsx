@@ -48,6 +48,8 @@ const Photos: React.FC = () => {
         setGateError(wasSaved ? 'A senha mudou. Digite a nova senha.' : 'Senha incorreta');
       } else if (!hasIndex.current) {
         setLoadError('Não foi possível carregar as fotos. Tente recarregar a página.');
+        // The gate is still up when a password was just typed; show it there too.
+        setGateError('Não foi possível conectar. Tente de novo.');
       }
       // A failed background refresh keeps the loaded gallery; the cooldown allows a retry.
     }
