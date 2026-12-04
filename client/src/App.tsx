@@ -7,6 +7,7 @@ import Navigation from './components/Navigation';
 import Home from './pages/Home';
 import AttendingForm from './pages/AttendingForm';
 import Gifts from './pages/Gifts';
+import Photos from './pages/Photos';
 import Checkout from './pages/Checkout';
 import Payment from './pages/Payment';
 import PaymentSuccess from './pages/PaymentSuccess';
@@ -29,6 +30,7 @@ function App(): JSX.Element {
                   <Route path="/" element={<Home />} />
                   <Route path="/attending-form" element={<AttendingForm />} />
                   <Route path="/gifts" element={<Gifts />} />
+                  <Route path="/fotos" element={<Photos />} />
                   <Route path="/checkout" element={<Checkout />} />
                   <Route path="/payment" element={<Payment />} />
                   <Route path="/checkout/success" element={<PaymentSuccess />} />
