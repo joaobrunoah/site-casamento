@@ -60,3 +60,27 @@ export interface StoredFace {
   cropPath: string | null;
   bbox: FaceBox | null;
 }
+
+export interface GuestPhoto {
+  id: string;
+  thumbUrl: string;
+  largeUrl: string;
+  width: number;
+  height: number;
+  takenAt: string | null;
+  peopleIds: string[];
+}
+
+export interface GuestPerson {
+  id: string;
+  /** null while the person still has a provisional "Pessoa N" name. */
+  name: string | null;
+  coverUrl: string | null;
+  photoCount: number;
+}
+
+export interface GuestIndex {
+  version: number;
+  photos: GuestPhoto[];
+  people: GuestPerson[];
+}
