@@ -1,0 +1,214 @@
+.photos-page {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 16px 8px 48px;
+}
+
+.photos-title {
+  font-family: 'BDScript', 'Cormorant Garamond', serif;
+  font-size: 2.4rem;
+  font-weight: normal;
+  margin: 0 0 8px;
+}
+
+.photos-gate {
+  max-width: 360px;
+  margin: 48px auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+}
+
+.photos-gate input,
+.people-filter-search {
+  padding: 12px;
+  font-size: 1rem;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  font-family: inherit;
+}
+
+.photos-gate button {
+  padding: 12px;
+  border: none;
+  border-radius: 8px;
+  background: #DCAE9D;
+  color: #fff;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.photos-gate button:disabled { opacity: 0.6; cursor: default; }
+
+.photos-loading, .photos-empty { text-align: center; color: #666; margin: 32px 0; }
+
+.photos-sticky {
+  position: sticky;
+  top: 70px; /* below the sticky site header */
+  z-index: 5;
+  background: #faf9f7;
+  padding-bottom: 8px;
+}
+
+.people-filter { display: flex; flex-direction: column; gap: 8px; }
+.people-filter-title { font-size: 1.1rem; margin: 0; font-weight: 600; }
+
+.people-strip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 4px 2px 8px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.people-strip-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 72px;
+  flex-shrink: 0;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.people-strip-item .face-avatar { border: 3px solid transparent; }
+.people-strip-item.selected .face-avatar { border-color: #DCAE9D; }
+
+.people-strip-name {
+  font-size: 0.75rem;
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.people-strip-empty { color: #888; font-size: 0.9rem; }
+
+.people-filter-selected { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+.people-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px 2px 2px;
+  background: #f0e6e1;
+  border-radius: 999px;
+  font-size: 0.85rem;
+}
+
+.people-chip button,
+.people-filter-clear {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 1rem;
+  color: #555;
+  font-family: inherit;
+}
+
+.photos-count { margin: 4px 0 0; color: #666; font-size: 0.9rem; }
+
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+}
+
+@media (min-width: 700px) { .photo-grid { grid-template-columns: repeat(5, 1fr); gap: 6px; } }
+@media (min-width: 1000px) { .photo-grid { grid-template-columns: repeat(6, 1fr); } }
+
+.photo-grid-item {
+  aspect-ratio: 1;
+  padding: 0;
+  border: none;
+  background: #eee;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.photo-grid-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-grid-sentinel { height: 1px; }
+
+.lightbox {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.92);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lightbox-content {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.lightbox-stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  position: relative;
+}
+
+.lightbox-stage img { max-width: 100%; max-height: 100%; object-fit: contain; }
+
+.lightbox-close,
+.lightbox-nav {
+  position: absolute;
+  background: rgba(0, 0, 0, 0.4);
+  color: #fff;
+  border: none;
+  font-size: 2rem;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.lightbox-close { top: 8px; right: 8px; }
+.lightbox-nav.prev { left: 8px; }
+.lightbox-nav.next { right: 8px; }
+
+.lightbox-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  color: #fff;
+}
+
+.lightbox-people { display: flex; gap: 10px; overflow-x: auto; }
+
+.lightbox-person {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  color: #fff;
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+}
+
+.lightbox-download {
+  color: #fff;
+  border: 1px solid #fff;
+  border-radius: 8px;
+  padding: 8px 14px;
+  text-decoration: none;
+  flex-shrink: 0;
+}

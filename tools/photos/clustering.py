@@ -21,7 +21,11 @@ def is_pipeline_editable(face: dict) -> bool:
     null `personId`, which is what stops the clusterer from silently
     re-attaching it to the person it was just removed from.
     """
-    return face.get("personId") is None and face.get("assignedBy") != ADMIN
+    return (
+        face.get("personId") is None
+        and face.get("assignedBy") != ADMIN
+        and not face.get("dismissed")
+    )
 
 
 def normalize(vectors: np.ndarray) -> np.ndarray:

@@ -47,6 +47,16 @@ export class FirebaseService implements OnModuleInit {
         delete process.env.FIRESTORE_EMULATOR_HOST;
       }
 
+      // Same for Storage: a leftover emulator host (e.g. from .env.local when
+      // running production locally) makes every signed photo URL point at
+      // localhost:9199 instead of storage.googleapis.com.
+      if (isProduction && process.env.FIREBASE_STORAGE_EMULATOR_HOST) {
+        console.warn(
+          '⚠️  WARNING: FIREBASE_STORAGE_EMULATOR_HOST is set in production. Unsetting it to use real Cloud Storage.',
+        );
+        delete process.env.FIREBASE_STORAGE_EMULATOR_HOST;
+      }
+
       // For local development, ensure FIRESTORE_EMULATOR_HOST is set BEFORE initialization
       // Firebase Admin SDK checks this env var when admin.firestore() is called
       if (!isProduction && !process.env.FIRESTORE_EMULATOR_HOST) {

@@ -3,6 +3,7 @@ import { StoredFace } from './photos.types';
 export interface FaceChange {
   faceId: string;
   personId: string | null;
+  dismissed?: boolean;
 }
 
 export interface WritePlan {
@@ -76,6 +77,30 @@ export function planAssign(
   };
 }
 
+/** Apply an arbitrary set of face changes, recomputing peopleIds for every photo they touch. */
+export function planFaceChanges(faces: StoredFace[], changes: FaceChange[]): WritePlan {
+  if (changes.length === 0) throw new Error('no faces given');
+
+  const byId = new Map(faces.map((f) => [f.id, f]));
+  const seen = new Set<string>();
+  const unique: FaceChange[] = [];
+  for (const change of changes) {
+    if (!byId.has(change.faceId)) throw new Error(`unknown face: ${change.faceId}`);
+    if (seen.has(change.faceId)) continue;
+    seen.add(change.faceId);
+    unique.push(change);
+  }
+
+  const next = applyChanges(faces, unique);
+  const touched = new Set(unique.map((c) => byId.get(c.faceId)!.photoId));
+
+  return {
+    faceChanges: unique,
+    photoPeople: photoPeopleFor(next, touched),
+    deletePersonId: null,
+  };
+}
+
 /** Move every one of the source's faces onto the target, retiring the source. */
 export function planMerge(
   faces: StoredFace[],
@@ -100,4 +125,11 @@ export function planMerge(
     photoPeople: photoPeopleFor(next, touched),
     deletePersonId: sourceId,
   };
+}
+
+/** The clusterer names new people "Pessoa N"; anything else was named by a human. */
+const PROVISIONAL_NAME = /^Pessoa \d+$/;
+
+export function isNamed(name: string): boolean {
+  return !PROVISIONAL_NAME.test(name.trim());
 }

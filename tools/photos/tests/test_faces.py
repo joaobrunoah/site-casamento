@@ -1,6 +1,6 @@
 import pytest
 
-from faces import normalize_bbox, padded_crop_box
+from faces import may_overwrite_face, normalize_bbox, padded_crop_box
 
 
 def test_normalizes_a_centered_box():
@@ -35,3 +35,15 @@ def test_zero_padding_returns_the_original_box():
 def test_a_degenerate_image_size_is_rejected(width, height):
     with pytest.raises(ValueError):
         normalize_bbox((0, 0, 10, 10), width=width, height=height)
+
+
+def test_stage3_may_write_a_new_face():
+    assert may_overwrite_face(None) is True
+
+
+def test_stage3_may_rewrite_a_face_the_pipeline_owns():
+    assert may_overwrite_face({"personId": "p1", "assignedBy": "cluster"}) is True
+
+
+def test_stage3_never_rewrites_a_face_an_admin_touched():
+    assert may_overwrite_face({"personId": None, "assignedBy": "admin"}) is False

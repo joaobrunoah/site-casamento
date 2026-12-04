@@ -1,8 +1,10 @@
 import { StoredFace } from './photos.types';
 import {
   applyChanges,
+  isNamed,
   photoPeopleFromFaces,
   planAssign,
+  planFaceChanges,
   planMerge,
 } from './photos.people';
 
@@ -161,5 +163,54 @@ describe('applyChanges', () => {
     applyChanges(faces, [{ faceId: 'f1', personId: 'bob' }]);
 
     expect(faces[0].personId).toBe('alice');
+  });
+});
+
+describe('isNamed', () => {
+  it('treats the clusterer\'s provisional names as unnamed', () => {
+    expect(isNamed('Pessoa 12')).toBe(false);
+  });
+
+  it('treats any other name as named', () => {
+    expect(isNamed('Tia Alice')).toBe(true);
+    expect(isNamed('Pessoa')).toBe(true);
+    expect(isNamed('Pessoa 12 (noiva)')).toBe(true);
+  });
+});
+
+describe('planFaceChanges', () => {
+  const faces = [face('f1', 'ph1', null), face('f2', 'ph1', 'bob'), face('f3', 'ph2', null)];
+
+  it('moves several faces at once and recomputes each touched photo', () => {
+    const plan = planFaceChanges(faces, [
+      { faceId: 'f1', personId: 'alice' },
+      { faceId: 'f3', personId: 'alice' },
+    ]);
+
+    expect(plan.faceChanges).toHaveLength(2);
+    expect(plan.photoPeople.get('ph1')!.sort()).toEqual(['alice', 'bob']);
+    expect(plan.photoPeople.get('ph2')).toEqual(['alice']);
+    expect(plan.deletePersonId).toBeNull();
+  });
+
+  it('carries the dismissed flag through', () => {
+    const plan = planFaceChanges(faces, [{ faceId: 'f1', personId: null, dismissed: true }]);
+    expect(plan.faceChanges[0]).toEqual({ faceId: 'f1', personId: null, dismissed: true });
+  });
+
+  it('ignores a repeated face id', () => {
+    const plan = planFaceChanges(faces, [
+      { faceId: 'f1', personId: 'alice' },
+      { faceId: 'f1', personId: 'alice' },
+    ]);
+    expect(plan.faceChanges).toHaveLength(1);
+  });
+
+  it('refuses an unknown face before planning anything', () => {
+    expect(() => planFaceChanges(faces, [{ faceId: 'nope', personId: 'alice' }])).toThrow(/unknown face/);
+  });
+
+  it('refuses an empty request', () => {
+    expect(() => planFaceChanges(faces, [])).toThrow(/no faces/);
   });
 });

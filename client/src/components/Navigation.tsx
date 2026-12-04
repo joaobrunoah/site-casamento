@@ -100,6 +100,11 @@ const Navigation: React.FC = () => {
               </Link>
             </li>
           )}
+          <li>
+            <Link to="/fotos" onClick={closeMenu}>
+              Fotos
+            </Link>
+          </li>
           <li className="nav-separator"></li>
           {isAuthenticated && (
             <>
@@ -111,6 +116,11 @@ const Navigation: React.FC = () => {
               <li>
                 <Link to="/admin/gifts" onClick={closeMenu}>
                   Gerenciar Presentes
+                </Link>
+              </li>
+              <li>
+                <Link to="/admin/fotos" onClick={closeMenu}>
+                  Gerenciar Fotos
                 </Link>
               </li>
               <li>
@@ -191,6 +201,11 @@ const Navigation: React.FC = () => {
             </Link>
           </li>
         )}
+        <li>
+          <Link to="/fotos" onClick={closeMenu}>
+            Fotos
+          </Link>
+        </li>
         <li className="nav-separator mobile-separator"></li>
         {isAuthenticated && (
           <>
@@ -202,6 +217,11 @@ const Navigation: React.FC = () => {
             <li>
               <Link to="/admin/gifts" onClick={closeMenu}>
                 Gerenciar Presentes
+              </Link>
+            </li>
+            <li>
+              <Link to="/admin/fotos" onClick={closeMenu}>
+                Gerenciar Fotos
               </Link>
             </li>
             <li>

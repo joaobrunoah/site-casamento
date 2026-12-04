@@ -47,7 +47,7 @@ async function bootstrap() {
     app.enableCors({
       origin: '*',
       methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
-      allowedHeaders: 'Content-Type, Authorization, X-Auth-Hash',
+      allowedHeaders: 'Content-Type, Authorization, X-Auth-Hash, X-Guest-Pass',
       maxAge: 3600,
     });
 

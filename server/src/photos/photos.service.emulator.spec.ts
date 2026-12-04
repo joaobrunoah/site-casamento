@@ -7,8 +7,9 @@ function fakeBucket() {
   return {
     file(path: string) {
       return {
-        async getSignedUrl(): Promise<[string]> {
-          return [`https://signed.example/${path}`];
+        async getSignedUrl(opts: any): Promise<[string]> {
+          const disposition = opts?.responseDisposition ? `?rd=${encodeURIComponent(opts.responseDisposition)}` : '';
+          return [`https://signed.example/${path}${disposition}`];
         },
       };
     },
@@ -66,6 +67,27 @@ describe('PhotosService reads (emulator)', () => {
   });
 
   afterAll(async () => db.terminate());
+
+  it('signs the large rendition as a download', async () => {
+    const index = await service.getIndex();
+
+    expect(index.photos[0].largeUrl).toContain('photos/p1/large.jpg');
+    expect(index.photos[0].largeUrl).toContain('attachment');
+  });
+
+  it('reports whether each person is hidden and named', async () => {
+    await db.collection('people').doc('p12').set({
+      name: 'Pessoa 12', coverFacePath: null, photoCount: 0, hidden: true,
+    });
+    service.invalidate();
+
+    const index = await service.getIndex();
+    const alice = index.people.find((p) => p.id === 'alice')!;
+    const p12 = index.people.find((p) => p.id === 'p12')!;
+
+    expect(alice).toMatchObject({ hidden: false, named: true });
+    expect(p12).toMatchObject({ hidden: true, named: false });
+  });
 
   it('returns every photo with a signed thumbnail', async () => {
     const index = await service.getIndex();
