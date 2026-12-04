@@ -1,7 +1,7 @@
 # Photos Page — Design
 
 Date: 2026-09-09
-Status: Approved, ready for implementation planning
+Status: Approved. Frontend section superseded by 2026-12-04-photos-admin-and-guest-pages-design.md
 
 ## Problem
 
