@@ -57,6 +57,7 @@ npm run deploy:firestore    # Firestore rules/indexes only
 - `/gifts` → Gift catalog
 - `/fotos` → Guest photo gallery (shared password, filter by person)
 - `/admin/fotos` → Admin face catalog (people, unassigned queue)
+- `/admin/fotos/pessoas/:id` → Admin person detail (rename, hide, merge, move faces)
 - `/checkout` → Cart review
 - `/payment` → Mercado Pago redirect
 - `/checkout/success` → Payment confirmation
