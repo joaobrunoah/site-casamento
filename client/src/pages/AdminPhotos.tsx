@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import FaceAvatar from '../components/photos/FaceAvatar';
+import UnassignedQueue from '../components/photos/UnassignedQueue';
 import { AdminIndex, fetchAdminIndex } from '../utils/photosApi';
 import { searchPeople } from '../utils/photoFilter';
 import './AdminGifts.css';
@@ -71,7 +72,7 @@ const AdminPhotos: React.FC = () => {
         </button>
       </div>
       <div className="tab-content">
-        {tab === 'pessoas' ? <PeopleTab /> : <p>Em breve.</p>}
+        {tab === 'pessoas' ? <PeopleTab /> : <UnassignedQueue />}
       </div>
     </div>
   );
