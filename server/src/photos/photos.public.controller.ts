@@ -21,7 +21,7 @@ export class PublicPhotosController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<GuestIndex | undefined> {
     const guest = toGuestIndex(await this.photos.getIndex());
-    const etag = `W/"photos-guest-${guest.version}"`;
+    const etag = `W/"photos-guest-${this.photos.instanceId}-${guest.version}"`;
 
     res.setHeader('ETag', etag);
     res.setHeader('Cache-Control', 'private, must-revalidate');

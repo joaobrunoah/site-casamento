@@ -3,6 +3,7 @@ import { PhotosController } from './photos.controller';
 
 function stubService(overrides: Partial<Record<string, any>> = {}) {
   return {
+    instanceId: 'abc',
     getIndex: jest.fn().mockResolvedValue({ version: 1, photos: [], people: [] }),
     getPhoto: jest.fn().mockResolvedValue({ id: 'p1', faces: [] }),
     createPerson: jest.fn().mockResolvedValue({ id: 'new', name: 'X', coverUrl: null, photoCount: 0 }),
@@ -37,14 +38,14 @@ describe('PhotosController', () => {
     const body = await new PhotosController(service).index(undefined, res);
 
     expect(body).toEqual({ version: 1, photos: [], people: [] });
-    expect(res.headers.etag).toBe('W/"photos-1"');
+    expect(res.headers.etag).toBe('W/"photos-abc-1"');
   });
 
   it('answers 304 when the client already has that version', async () => {
     const service = stubService();
     const res = fakeRes();
 
-    const body = await new PhotosController(service).index('W/"photos-1"', res);
+    const body = await new PhotosController(service).index('W/"photos-abc-1"', res);
 
     expect(body).toBeUndefined();
     expect(res.statusCode).toBe(304);
@@ -55,10 +56,18 @@ describe('PhotosController', () => {
     const service = stubService();
     const res = fakeRes();
 
-    const body = await new PhotosController(service).index('W/"photos-0"', res);
+    const body = await new PhotosController(service).index('W/"photos-abc-0"', res);
 
     expect(body).not.toBeUndefined();
     expect(res.statusCode).toBe(200);
+  });
+
+  it('treats an empty personId as a detach', async () => {
+    const service = stubService();
+    await new PhotosController(service).assign('f1', { personId: '' });
+    await new PhotosController(service).assignMany({ faceIds: ['f1'], personId: '' });
+    expect(service.assignFace).toHaveBeenCalledWith('f1', null);
+    expect(service.assignFaces).toHaveBeenCalledWith(['f1'], null);
   });
 
   it('404s for a photo that does not exist', async () => {

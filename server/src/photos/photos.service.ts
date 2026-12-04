@@ -1,3 +1,4 @@
+import { randomBytes } from 'crypto';
 import type { DocumentReference, Firestore, WriteBatch } from '@google-cloud/firestore';
 
 import { TtlCache } from './photos.cache';
@@ -42,6 +43,9 @@ function byTakenAt(a: PhotoIndexEntry & { fileName: string }, b: PhotoIndexEntry
 }
 
 export class PhotosService {
+  /** Cache versions restart at 0 in every process; the id keeps a new
+   *  instance's ETags from matching a browser's copy from an older one. */
+  readonly instanceId = randomBytes(6).toString('hex');
   private readonly index: TtlCache<PhotoIndex>;
 
   constructor(

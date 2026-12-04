@@ -46,7 +46,7 @@ export class PhotosController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<PhotoIndex | undefined> {
     const index = await this.photos.getIndex();
-    const etag = `W/"photos-${index.version}"`;
+    const etag = `W/"photos-${this.photos.instanceId}-${index.version}"`;
 
     // The index is ~520KB. A signed URL lives twice as long as the cache that
     // produced it, so anything a client still has cached is still valid.
@@ -97,7 +97,7 @@ export class PhotosController {
   @Post('faces/assign')
   async assignMany(@Body() body: { faceIds?: string[]; personId?: string | null }) {
     await asBadRequest(() =>
-      this.photos.assignFaces(asIdList(body?.faceIds), body?.personId ?? null),
+      this.photos.assignFaces(asIdList(body?.faceIds), body?.personId || null),
     );
     return { success: true };
   }
@@ -113,7 +113,7 @@ export class PhotosController {
 
   @Patch('faces/:id')
   async assign(@Param('id') id: string, @Body() body: { personId?: string | null }) {
-    await asBadRequest(() => this.photos.assignFace(id, body?.personId ?? null));
+    await asBadRequest(() => this.photos.assignFace(id, body?.personId || null));
     return { success: true };
   }
 

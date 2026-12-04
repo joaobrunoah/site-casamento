@@ -22,7 +22,7 @@ describe('GET /photos/public', () => {
       .overrideProvider(FirebaseService)
       .useValue({})
       .overrideProvider(PhotosService)
-      .useValue({ getIndex: jest.fn().mockResolvedValue(adminIndex) })
+      .useValue({ instanceId: 'abc', getIndex: jest.fn().mockResolvedValue(adminIndex) })
       .compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -40,14 +40,14 @@ describe('GET /photos/public', () => {
     expect(res.status).toBe(200);
     expect(res.body.people).toEqual([]);
     expect(res.body.photos[0].peopleIds).toEqual([]);
-    expect(res.headers.etag).toBe('W/"photos-guest-3"');
+    expect(res.headers.etag).toBe('W/"photos-guest-abc-3"');
   });
 
   it('answers 304 for a client that already has this version', async () => {
     const res = await request(app.getHttpServer())
       .get('/photos/public')
       .set('X-Guest-Pass', 'festa')
-      .set('If-None-Match', 'W/"photos-guest-3"');
+      .set('If-None-Match', 'W/"photos-guest-abc-3"');
 
     expect(res.status).toBe(304);
   });
