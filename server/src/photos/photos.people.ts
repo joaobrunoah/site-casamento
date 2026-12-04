@@ -3,6 +3,7 @@ import { StoredFace } from './photos.types';
 export interface FaceChange {
   faceId: string;
   personId: string | null;
+  dismissed?: boolean;
 }
 
 export interface WritePlan {
@@ -72,6 +73,30 @@ export function planAssign(
   return {
     faceChanges: changes,
     photoPeople: photoPeopleFor(next, new Set([target.photoId])),
+    deletePersonId: null,
+  };
+}
+
+/** Apply an arbitrary set of face changes, recomputing peopleIds for every photo they touch. */
+export function planFaceChanges(faces: StoredFace[], changes: FaceChange[]): WritePlan {
+  if (changes.length === 0) throw new Error('no faces given');
+
+  const byId = new Map(faces.map((f) => [f.id, f]));
+  const seen = new Set<string>();
+  const unique: FaceChange[] = [];
+  for (const change of changes) {
+    if (!byId.has(change.faceId)) throw new Error(`unknown face: ${change.faceId}`);
+    if (seen.has(change.faceId)) continue;
+    seen.add(change.faceId);
+    unique.push(change);
+  }
+
+  const next = applyChanges(faces, unique);
+  const touched = new Set(unique.map((c) => byId.get(c.faceId)!.photoId));
+
+  return {
+    faceChanges: unique,
+    photoPeople: photoPeopleFor(next, touched),
     deletePersonId: null,
   };
 }

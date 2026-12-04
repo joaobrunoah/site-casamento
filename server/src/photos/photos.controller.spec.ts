@@ -10,6 +10,11 @@ function stubService(overrides: Partial<Record<string, any>> = {}) {
     assignFace: jest.fn().mockResolvedValue(undefined),
     mergePeople: jest.fn().mockResolvedValue(undefined),
     addPersonToPhoto: jest.fn().mockResolvedValue('face123'),
+    setHidden: jest.fn().mockResolvedValue(undefined),
+    assignFaces: jest.fn().mockResolvedValue(undefined),
+    dismissFaces: jest.fn().mockResolvedValue(undefined),
+    listPersonFaces: jest.fn().mockResolvedValue([{ id: 'f1' }]),
+    listUnassignedFaces: jest.fn().mockResolvedValue([{ id: 'f2' }]),
     ...overrides,
   } as any;
 }
@@ -93,5 +98,53 @@ describe('PhotosController', () => {
     await expect(
       new PhotosController(service).merge({ sourceId: 'a', targetId: 'a' }),
     ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('hides a person through PATCH', async () => {
+    const service = stubService();
+    await new PhotosController(service).rename('alice', { hidden: true });
+    expect(service.setHidden).toHaveBeenCalledWith('alice', true);
+    expect(service.renamePerson).not.toHaveBeenCalled();
+  });
+
+  it('refuses a PATCH with nothing to change', async () => {
+    const service = stubService();
+    await expect(new PhotosController(service).rename('alice', {})).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('assigns many faces', async () => {
+    const service = stubService();
+    await new PhotosController(service).assignMany({ faceIds: ['f1', 'f2'], personId: 'bob' });
+    expect(service.assignFaces).toHaveBeenCalledWith(['f1', 'f2'], 'bob');
+  });
+
+  it('refuses a faceIds that is not a list of strings', async () => {
+    const service = stubService();
+    await expect(
+      new PhotosController(service).assignMany({ faceIds: 'f1' as any, personId: 'bob' }),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('dismisses faces', async () => {
+    const service = stubService();
+    await new PhotosController(service).dismiss({ faceIds: ['f1'], dismissed: true });
+    expect(service.dismissFaces).toHaveBeenCalledWith(['f1'], true);
+  });
+
+  it('refuses a dismiss without a boolean', async () => {
+    const service = stubService();
+    await expect(
+      new PhotosController(service).dismiss({ faceIds: ['f1'] } as any),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("lists a person's faces", async () => {
+    const service = stubService();
+    expect(await new PhotosController(service).personFaces('alice')).toEqual({ faces: [{ id: 'f1' }] });
+  });
+
+  it('lists the unassigned queue', async () => {
+    const service = stubService();
+    expect(await new PhotosController(service).unassigned()).toEqual({ faces: [{ id: 'f2' }] });
   });
 });

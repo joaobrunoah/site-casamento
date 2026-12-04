@@ -285,4 +285,87 @@ describe('PhotosService mutations (emulator)', () => {
     expect(before.people.find((p) => p.id === 'alice')!.name).toBe('Alice');
     expect(after.people.find((p) => p.id === 'alice')!.name).toBe('Changed');
   });
+
+  it('assigns several faces at once and keeps every photo consistent', async () => {
+    await db.collection('faces').doc('f3').set({
+      photoId: 'ph1', personId: null, assignedBy: 'cluster', source: 'detected',
+      cropPath: 'c3', bbox: null, embedding: [0.3],
+    });
+    await db.collection('faces').doc('f4').set({
+      photoId: 'ph2', personId: null, assignedBy: 'cluster', source: 'detected',
+      cropPath: 'c4', bbox: null, embedding: [0.4], dismissed: true,
+    });
+
+    await service.assignFaces(['f3', 'f4'], 'alice');
+
+    expect((await photoPeople(db, 'ph1')).sort()).toEqual(['alice']);
+    expect((await photoPeople(db, 'ph2')).sort()).toEqual(['alice', 'bob']);
+    const f4 = (await db.collection('faces').doc('f4').get()).data()!;
+    expect(f4).toMatchObject({ personId: 'alice', assignedBy: 'admin', dismissed: false });
+    expect((await db.collection('people').doc('alice').get()).data()!.photoCount).toBe(2);
+  });
+
+  it('detaches several faces at once', async () => {
+    await service.assignFaces(['f1', 'f2'], null);
+
+    expect(await photoPeople(db, 'ph1')).toEqual([]);
+    expect(await photoPeople(db, 'ph2')).toEqual([]);
+  });
+
+  it('writes nothing when one of the faces is unknown', async () => {
+    await expect(service.assignFaces(['f1', 'ghost'], 'bob')).rejects.toThrow(/unknown face/);
+    expect((await db.collection('faces').doc('f1').get()).data()!.personId).toBe('alice');
+  });
+
+  it('dismissing a face clears its person and its photo', async () => {
+    await service.dismissFaces(['f1'], true);
+
+    const f1 = (await db.collection('faces').doc('f1').get()).data()!;
+    expect(f1).toMatchObject({ personId: null, assignedBy: 'admin', dismissed: true });
+    expect(await photoPeople(db, 'ph1')).toEqual([]);
+  });
+
+  it('un-dismissing a face returns it to the queue', async () => {
+    await service.dismissFaces(['f1'], true);
+    await service.dismissFaces(['f1'], false);
+
+    const queue = await service.listUnassignedFaces();
+    expect(queue.map((f) => f.id)).toEqual(['f1']);
+  });
+
+  it('lists the unassigned queue without dismissed faces', async () => {
+    await db.collection('faces').doc('f3').set({
+      photoId: 'ph1', personId: null, assignedBy: 'cluster', source: 'detected',
+      cropPath: 'c3', bbox: null, embedding: [0.3],
+    });
+    await db.collection('faces').doc('f4').set({
+      photoId: 'ph2', personId: null, assignedBy: 'admin', source: 'detected',
+      cropPath: 'c4', bbox: null, embedding: [0.4], dismissed: true,
+    });
+
+    const queue = await service.listUnassignedFaces();
+
+    expect(queue.map((f) => f.id)).toEqual(['f3']);
+    expect(queue[0]).toMatchObject({ photoId: 'ph1', cropUrl: 'https://signed.example/c3' });
+    expect(queue[0].thumbUrl).toContain('t');
+    expect(JSON.stringify(queue)).not.toContain('embedding');
+  });
+
+  it("lists one person's faces", async () => {
+    const faces = await service.listPersonFaces('alice');
+    expect(faces.map((f) => f.id)).toEqual(['f1']);
+  });
+
+  it('refuses to list faces of a person who does not exist', async () => {
+    await expect(service.listPersonFaces('ghost')).rejects.toThrow(/unknown person/);
+  });
+
+  it('hides and unhides a person', async () => {
+    await service.setHidden('alice', true);
+    expect((await db.collection('people').doc('alice').get()).data()!.hidden).toBe(true);
+    expect((await service.getIndex()).people.find((p) => p.id === 'alice')!.hidden).toBe(true);
+
+    await service.setHidden('alice', false);
+    expect((await db.collection('people').doc('alice').get()).data()!.hidden).toBe(false);
+  });
 });

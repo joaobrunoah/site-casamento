@@ -59,6 +59,7 @@ export interface StoredFace {
   source: 'detected' | 'manual';
   cropPath: string | null;
   bbox: FaceBox | null;
+  dismissed?: boolean;
 }
 
 export interface GuestPhoto {
@@ -83,4 +84,14 @@ export interface GuestIndex {
   version: number;
   photos: GuestPhoto[];
   people: GuestPerson[];
+}
+
+/** A face as the admin page lists it: crop plus the photo it came from. */
+export interface AdminFace {
+  id: string;
+  photoId: string;
+  cropUrl: string | null;
+  thumbUrl: string | null;
+  bbox: FaceBox | null;
+  source: 'detected' | 'manual';
 }

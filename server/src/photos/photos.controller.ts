@@ -28,6 +28,13 @@ async function asBadRequest<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
+function asIdList(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length === 0 || value.some((v) => typeof v !== 'string')) {
+    throw new Error('faceIds must be a non-empty list of ids');
+  }
+  return value as string[];
+}
+
 @Controller('photos')
 @UseGuards(AuthGuard)
 export class PhotosController {
@@ -66,8 +73,41 @@ export class PhotosController {
   }
 
   @Patch('people/:id')
-  async rename(@Param('id') id: string, @Body() body: { name?: string }) {
-    await asBadRequest(() => this.photos.renamePerson(id, body?.name ?? ''));
+  async rename(@Param('id') id: string, @Body() body: { name?: string; hidden?: boolean }) {
+    await asBadRequest(async () => {
+      const hasName = typeof body?.name === 'string';
+      const hasHidden = typeof body?.hidden === 'boolean';
+      if (!hasName && !hasHidden) throw new Error('nothing to update');
+      if (hasName) await this.photos.renamePerson(id, body.name!);
+      if (hasHidden) await this.photos.setHidden(id, body.hidden!);
+    });
+    return { success: true };
+  }
+
+  @Get('people/:id/faces')
+  async personFaces(@Param('id') id: string) {
+    return { faces: await asBadRequest(() => this.photos.listPersonFaces(id)) };
+  }
+
+  @Get('faces/unassigned')
+  async unassigned() {
+    return { faces: await this.photos.listUnassignedFaces() };
+  }
+
+  @Post('faces/assign')
+  async assignMany(@Body() body: { faceIds?: string[]; personId?: string | null }) {
+    await asBadRequest(() =>
+      this.photos.assignFaces(asIdList(body?.faceIds), body?.personId ?? null),
+    );
+    return { success: true };
+  }
+
+  @Post('faces/dismiss')
+  async dismiss(@Body() body: { faceIds?: string[]; dismissed?: boolean }) {
+    await asBadRequest(async () => {
+      if (typeof body?.dismissed !== 'boolean') throw new Error('dismissed must be true or false');
+      await this.photos.dismissFaces(asIdList(body.faceIds), body.dismissed);
+    });
     return { success: true };
   }
 

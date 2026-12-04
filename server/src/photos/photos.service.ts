@@ -9,6 +9,7 @@ import {
   signedUrls,
 } from './photos.urls';
 import {
+  AdminFace,
   FaceDetail,
   PersonSummary,
   PhotoDetail,
@@ -16,7 +17,7 @@ import {
   PhotoIndexEntry,
   StoredFace,
 } from './photos.types';
-import { FaceChange, WritePlan, isNamed, planAssign, planMerge } from './photos.people';
+import { FaceChange, WritePlan, isNamed, planAssign, planFaceChanges, planMerge } from './photos.people';
 
 /**
  * A Firestore Timestamp is recognised by shape, not by `instanceof`. A second
@@ -76,7 +77,7 @@ export class PhotosService {
   async loadFaces(): Promise<StoredFace[]> {
     const snapshot = await this.db
       .collection('faces')
-      .select('photoId', 'personId', 'assignedBy', 'source', 'cropPath', 'bbox')
+      .select('photoId', 'personId', 'assignedBy', 'source', 'cropPath', 'bbox', 'dismissed')
       .get();
 
     return snapshot.docs.map((doc) => {
@@ -89,6 +90,7 @@ export class PhotosService {
         source: data.source ?? 'detected',
         cropPath: data.cropPath ?? null,
         bbox: data.bbox ?? null,
+        dismissed: data.dismissed === true,
       };
     });
   }
@@ -245,6 +247,7 @@ export class PhotosService {
         // Always admin, including a detach: personId null with assignedBy
         // 'admin' is what stops stage 4 re-attaching the face later.
         assignedBy: 'admin',
+        ...(change.dismissed === undefined ? {} : { dismissed: change.dismissed }),
       });
 
     if (create) {
@@ -413,6 +416,76 @@ export class PhotosService {
 
     await this.db.collection('people').doc(id).update({ name: trimmed, updatedAt: new Date() });
     this.invalidate();
+  }
+
+  async setHidden(id: string, hidden: boolean): Promise<void> {
+    await this.db.collection('people').doc(id).update({ hidden, updatedAt: new Date() });
+    this.invalidate();
+  }
+
+  /** Attach (or, with null, detach) many faces in one plan. Clears any dismissal. */
+  async assignFaces(faceIds: string[], personId: string | null): Promise<void> {
+    if (personId) await this.assertPersonExists(personId);
+
+    const before = await this.loadFaces();
+    const plan = planFaceChanges(
+      before,
+      faceIds.map((faceId) => ({ faceId, personId, dismissed: false })),
+    );
+    await this.commitPlan(plan, before);
+  }
+
+  /**
+   * Dismissing takes a face out of the unassigned queue for good (staff,
+   * strangers). It also clears the face's person, so a dismissed face never
+   * counts towards anyone's photos.
+   */
+  async dismissFaces(faceIds: string[], dismissed: boolean): Promise<void> {
+    const before = await this.loadFaces();
+    const owner = new Map(before.map((f) => [f.id, f.personId]));
+    const plan = planFaceChanges(
+      before,
+      faceIds.map((faceId) => ({
+        faceId,
+        personId: dismissed ? null : owner.get(faceId) ?? null,
+        dismissed,
+      })),
+    );
+    await this.commitPlan(plan, before);
+  }
+
+  async listPersonFaces(personId: string): Promise<AdminFace[]> {
+    await this.assertPersonExists(personId);
+    const faces = (await this.loadFaces()).filter((f) => f.personId === personId);
+    return this.toAdminFaces(faces);
+  }
+
+  async listUnassignedFaces(): Promise<AdminFace[]> {
+    const faces = (await this.loadFaces()).filter((f) => !f.personId && !f.dismissed);
+    return this.toAdminFaces(faces);
+  }
+
+  /** Thumbnails come from the cached index, so only the crops are signed here. */
+  private async toAdminFaces(faces: StoredFace[]): Promise<AdminFace[]> {
+    const index = await this.getIndex();
+    const thumbs = new Map(index.photos.map((p) => [p.id, p.thumbUrl]));
+    const order = new Map(index.photos.map((p, i) => [p.id, i]));
+
+    const sorted = [...faces].sort(
+      (a, b) => (order.get(a.photoId) ?? Infinity) - (order.get(b.photoId) ?? Infinity) || a.id.localeCompare(b.id),
+    );
+    const crops = await Promise.all(
+      sorted.map((f) => (f.cropPath ? signedUrl(this.bucket, f.cropPath) : Promise.resolve(null))),
+    );
+
+    return sorted.map((f, i) => ({
+      id: f.id,
+      photoId: f.photoId,
+      cropUrl: crops[i],
+      thumbUrl: thumbs.get(f.photoId) ?? null,
+      bbox: f.bbox,
+      source: f.source,
+    }));
   }
 
   async assignFace(faceId: string, personId: string | null): Promise<void> {
