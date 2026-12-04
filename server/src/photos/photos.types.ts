@@ -1,6 +1,7 @@
 export interface PhotoIndexEntry {
   id: string;
   thumbUrl: string;
+  largeUrl: string;
   width: number;
   height: number;
   takenAt: string | null;
@@ -12,6 +13,8 @@ export interface PersonSummary {
   name: string;
   coverUrl: string | null;
   photoCount: number;
+  hidden: boolean;
+  named: boolean;
 }
 
 export interface PhotoIndex {

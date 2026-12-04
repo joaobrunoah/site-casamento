@@ -29,8 +29,10 @@ export async function signedUrl(
   bucket: SigningBucket,
   path: string,
   ttlMs: number = SIGNED_URL_TTL_MS,
+  extra: Record<string, unknown> = {},
 ): Promise<string> {
   const [url] = await bucket.file(path).getSignedUrl({
+    ...extra,
     version: 'v4',
     action: 'read',
     expires: Date.now() + ttlMs,

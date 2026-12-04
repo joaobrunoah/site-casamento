@@ -1,6 +1,7 @@
 import { StoredFace } from './photos.types';
 import {
   applyChanges,
+  isNamed,
   photoPeopleFromFaces,
   planAssign,
   planMerge,
@@ -161,5 +162,17 @@ describe('applyChanges', () => {
     applyChanges(faces, [{ faceId: 'f1', personId: 'bob' }]);
 
     expect(faces[0].personId).toBe('alice');
+  });
+});
+
+describe('isNamed', () => {
+  it('treats the clusterer\'s provisional names as unnamed', () => {
+    expect(isNamed('Pessoa 12')).toBe(false);
+  });
+
+  it('treats any other name as named', () => {
+    expect(isNamed('Tia Alice')).toBe(true);
+    expect(isNamed('Pessoa')).toBe(true);
+    expect(isNamed('Pessoa 12 (noiva)')).toBe(true);
   });
 });

@@ -101,3 +101,10 @@ export function planMerge(
     deletePersonId: sourceId,
   };
 }
+
+/** The clusterer names new people "Pessoa N"; anything else was named by a human. */
+const PROVISIONAL_NAME = /^Pessoa \d+$/;
+
+export function isNamed(name: string): boolean {
+  return !PROVISIONAL_NAME.test(name.trim());
+}

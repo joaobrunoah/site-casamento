@@ -16,6 +16,17 @@ function fakeBucket() {
 }
 
 describe('signedUrl', () => {
+  it('passes extra signing options through', async () => {
+    const bucket = fakeBucket();
+
+    await signedUrl(bucket, 'photos/abc/large.jpg', SIGNED_URL_TTL_MS, {
+      responseDisposition: 'attachment; filename="abc.jpg"',
+    });
+
+    expect(bucket.calls[0].opts.responseDisposition).toBe('attachment; filename="abc.jpg"');
+    expect(bucket.calls[0].opts.version).toBe('v4');
+  });
+
   it('signs the given object path', async () => {
     const bucket = fakeBucket();
 

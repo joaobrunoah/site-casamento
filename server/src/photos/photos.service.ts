@@ -3,6 +3,7 @@ import type { DocumentReference, Firestore, WriteBatch } from '@google-cloud/fir
 import { TtlCache } from './photos.cache';
 import {
   INDEX_CACHE_TTL_MS,
+  SIGNED_URL_TTL_MS,
   SigningBucket,
   signedUrl,
   signedUrls,
@@ -15,7 +16,7 @@ import {
   PhotoIndexEntry,
   StoredFace,
 } from './photos.types';
-import { FaceChange, WritePlan, planAssign, planMerge } from './photos.people';
+import { FaceChange, WritePlan, isNamed, planAssign, planMerge } from './photos.people';
 
 /**
  * A Firestore Timestamp is recognised by shape, not by `instanceof`. A second
@@ -98,7 +99,7 @@ export class PhotosService {
         .collection('photos')
         .select('fileName', 'paths', 'width', 'height', 'takenAt', 'peopleIds')
         .get(),
-      this.db.collection('people').select('name', 'coverFacePath', 'photoCount').get(),
+      this.db.collection('people').select('name', 'coverFacePath', 'photoCount', 'hidden').get(),
     ]);
 
     const rows = photoSnap.docs.map((doc) => {
@@ -107,6 +108,7 @@ export class PhotosService {
         id: doc.id,
         fileName: data.fileName ?? '',
         thumbPath: data.paths?.thumb ?? '',
+        largePath: data.paths?.large ?? '',
         width: data.width ?? 0,
         height: data.height ?? 0,
         takenAt: toIso(data.takenAt),
@@ -116,11 +118,20 @@ export class PhotosService {
 
     const thumbUrls = await signedUrls(this.bucket, rows.map((r) => r.thumbPath));
 
+    const largeUrls = await Promise.all(
+      rows.map((r) =>
+        signedUrl(this.bucket, r.largePath, SIGNED_URL_TTL_MS, {
+          responseDisposition: `attachment; filename="${r.id}.jpg"`,
+        }),
+      ),
+    );
+
     const photos: PhotoIndexEntry[] = rows
       .map((row, i) => ({
         id: row.id,
         fileName: row.fileName,
         thumbUrl: thumbUrls[i],
+        largeUrl: largeUrls[i],
         width: row.width,
         height: row.height,
         takenAt: row.takenAt,
@@ -136,6 +147,7 @@ export class PhotosService {
         name: data.name ?? '',
         coverFacePath: (data.coverFacePath ?? null) as string | null,
         photoCount: data.photoCount ?? 0,
+        hidden: data.hidden === true,
       };
     });
 
@@ -149,6 +161,8 @@ export class PhotosService {
         name: p.name,
         coverUrl: covers[i],
         photoCount: p.photoCount,
+        hidden: p.hidden,
+        named: isNamed(p.name),
       }))
       .sort((a, b) => b.photoCount - a.photoCount || a.name.localeCompare(b.name));
 
@@ -384,12 +398,13 @@ export class PhotosService {
       name: trimmed,
       coverFacePath: null,
       photoCount: 0,
+      hidden: false,
       createdAt: new Date(),
       updatedAt: new Date(),
     });
     this.invalidate();
 
-    return { id: ref.id, name: trimmed, coverUrl: null, photoCount: 0 };
+    return { id: ref.id, name: trimmed, coverUrl: null, photoCount: 0, hidden: false, named: isNamed(trimmed) };
   }
 
   async renamePerson(id: string, name: string): Promise<void> {
