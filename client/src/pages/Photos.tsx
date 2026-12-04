@@ -25,11 +25,14 @@ const Photos: React.FC = () => {
   const [open, setOpen] = useState<number | null>(null);
   const [params, setParams] = useSearchParams();
   const lastRefresh = useRef(0);
+  // Mirrors whether an index is loaded, so `load` can stay stable.
+  const hasIndex = useRef(false);
 
   const load = useCallback(async (password: string) => {
     try {
       const data = await fetchGuestIndex(password);
       saveGuestPassword(password);
+      hasIndex.current = true;
       setIndex(data);
       setNeedsPassword(false);
       setGateError(null);
@@ -39,12 +42,14 @@ const Photos: React.FC = () => {
         // A saved password that stopped working means it was changed.
         const wasSaved = getGuestPassword() === password;
         clearGuestPassword();
+        hasIndex.current = false;
         setIndex(null);
         setNeedsPassword(true);
         setGateError(wasSaved ? 'A senha mudou. Digite a nova senha.' : 'Senha incorreta');
-      } else {
+      } else if (!hasIndex.current) {
         setLoadError('Não foi possível carregar as fotos. Tente recarregar a página.');
       }
+      // A failed background refresh keeps the loaded gallery; the cooldown allows a retry.
     }
   }, []);
 
@@ -96,7 +101,12 @@ const Photos: React.FC = () => {
       {shown.length === 0 ? (
         <p className="photos-empty">Nenhuma foto com todas essas pessoas juntas.</p>
       ) : (
-        <PhotoGrid photos={shown} onOpen={setOpen} onImageError={refreshOnError} />
+        <PhotoGrid
+          key={selected.join(',')}
+          photos={shown}
+          onOpen={setOpen}
+          onImageError={refreshOnError}
+        />
       )}
       {open !== null && (
         <Lightbox

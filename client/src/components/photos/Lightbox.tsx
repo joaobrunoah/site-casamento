@@ -54,7 +54,7 @@ const Lightbox: React.FC<Props> = ({ photos, index, people, onClose, onNavigate,
         <button className="lightbox-close" onClick={onClose} aria-label="Fechar">×</button>
         <div className="lightbox-stage">
           {hasPrev && <button className="lightbox-nav prev" onClick={() => onNavigate(index - 1)} aria-label="Anterior">‹</button>}
-          <img src={photo.largeUrl} alt="" onError={onImageError} />
+          <img key={photo.id} src={photo.largeUrl} alt="" onError={onImageError} />
           {hasNext && <button className="lightbox-nav next" onClick={() => onNavigate(index + 1)} aria-label="Próxima">›</button>}
         </div>
         <div className="lightbox-footer">

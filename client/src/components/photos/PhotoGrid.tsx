@@ -14,8 +14,6 @@ const PhotoGrid: React.FC<Props> = ({ photos, onOpen, onImageError }) => {
   const [visible, setVisible] = useState(BATCH);
   const sentinel = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => setVisible(BATCH), [photos]);
-
   useEffect(() => {
     const node = sentinel.current;
     if (!node) return;
