@@ -199,3 +199,13 @@ def test_photo_people_keeps_a_photo_with_only_unassigned_faces():
         {"photoId": "photo1", "personId": None},
     ]
     assert photo_people(faces) == {"photo1": []}
+
+
+def test_a_dismissed_face_is_never_editable_even_if_cluster_owned():
+    face = {"personId": None, "assignedBy": "cluster", "dismissed": True}
+    assert is_pipeline_editable(face) is False
+
+
+def test_a_face_an_admin_dismissed_is_left_alone():
+    face = {"personId": None, "assignedBy": "admin", "dismissed": True}
+    assert is_pipeline_editable(face) is False

@@ -51,3 +51,12 @@ def padded_crop_box(
         min(width, int(right + pad_x)),
         min(height, int(bottom + pad_y)),
     )
+
+
+def may_overwrite_face(existing: dict | None) -> bool:
+    """Whether stage 3 may (re)write a face document.
+
+    A face an admin has touched carries a human decision (an assignment, a
+    detach, or a dismissal) that an unconditional set() would erase.
+    """
+    return existing is None or existing.get("assignedBy") != "admin"

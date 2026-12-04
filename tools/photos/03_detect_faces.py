@@ -13,7 +13,7 @@ from PIL import Image
 from pillow_heif import register_heif_opener
 
 from config import Config, ConfigError
-from faces import normalize_bbox, padded_crop_box
+from faces import may_overwrite_face, normalize_bbox, padded_crop_box
 from gcp import firestore_client, get_bucket, upload_bytes
 from images import encode_jpeg, make_rendition
 
@@ -46,6 +46,11 @@ def detect_in_photo(path, analyzer, config: Config):
 def store_face(face, index, rendition, drive_file_id, config, bucket, db) -> str:
     width, height = rendition.size
     face_id = f"{drive_file_id}-{index}"
+    ref = db.collection("faces").document(face_id)
+
+    existing = ref.get()
+    if existing.exists and not may_overwrite_face(existing.to_dict()):
+        return face_id
 
     box = padded_crop_box(face.bbox, width, height, config.face_crop_padding)
     crop = rendition.crop(box)
@@ -58,7 +63,7 @@ def store_face(face, index, rendition, drive_file_id, config, bucket, db) -> str
         "image/jpeg",
     )
 
-    db.collection("faces").document(face_id).set(
+    ref.set(
         {
             "photoId": drive_file_id,
             "personId": None,
