@@ -119,6 +119,11 @@ const Navigation: React.FC = () => {
                 </Link>
               </li>
               <li>
+                <Link to="/admin/fotos" onClick={closeMenu}>
+                  Gerenciar Fotos
+                </Link>
+              </li>
+              <li>
                 <button onClick={handleLogout} className="logout-button">
                   Sair
                 </button>
@@ -212,6 +217,11 @@ const Navigation: React.FC = () => {
             <li>
               <Link to="/admin/gifts" onClick={closeMenu}>
                 Gerenciar Presentes
+              </Link>
+            </li>
+            <li>
+              <Link to="/admin/fotos" onClick={closeMenu}>
+                Gerenciar Fotos
               </Link>
             </li>
             <li>

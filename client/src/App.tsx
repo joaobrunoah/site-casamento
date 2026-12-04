@@ -14,6 +14,8 @@ import PaymentSuccess from './pages/PaymentSuccess';
 import AdminLogin from './pages/AdminLogin';
 import AdminAttendingList from './pages/AdminAttendingList';
 import AdminGifts from './pages/AdminGifts';
+import AdminPhotos from './pages/AdminPhotos';
+import AdminPhotoPerson from './pages/AdminPhotoPerson';
 import AdminPurchaseDetail from './pages/AdminPurchaseDetail';
 import './App.css';
 
@@ -37,6 +39,8 @@ function App(): JSX.Element {
                   <Route path="/admin/login" element={<AdminLogin />} />
                   <Route path="/admin/attending-list" element={<AdminAttendingList />} />
                   <Route path="/admin/gifts" element={<AdminGifts />} />
+                  <Route path="/admin/fotos" element={<AdminPhotos />} />
+                  <Route path="/admin/fotos/pessoas/:id" element={<AdminPhotoPerson />} />
                   <Route path="/admin/purchase/:id" element={<AdminPurchaseDetail />} />
                 </Routes>
               </main>
