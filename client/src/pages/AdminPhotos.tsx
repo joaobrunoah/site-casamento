@@ -94,7 +94,15 @@ const PeopleTab: React.FC = () => {
     fetchAdminPeople().then(setIndex).catch((e: Error) => setError(e.message));
   }, []);
 
-  const people = useMemo(() => searchPeople(index?.people ?? [], query), [index, query]);
+  // Hidden people go to the end; the stable sort keeps the server's order
+  // (most photos first) within each group.
+  const people = useMemo(
+    () =>
+      searchPeople(index?.people ?? [], query)
+        .slice()
+        .sort((a, b) => Number(a.hidden) - Number(b.hidden)),
+    [index, query],
+  );
 
   const replacePerson = (id: string, next: AdminPerson) =>
     setIndex((prev) => prev && { ...prev, people: prev.people.map((p) => (p.id === id ? next : p)) });
