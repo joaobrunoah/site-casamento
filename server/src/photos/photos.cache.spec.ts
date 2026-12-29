@@ -97,4 +97,32 @@ describe('TtlCache', () => {
     await expect(cache.get()).rejects.toThrow('firestore unavailable');
     await expect(cache.get()).resolves.toEqual({ ok: true });
   });
+
+  it('patches the cached value in place without rebuilding', async () => {
+    let builds = 0;
+    const cache = new TtlCache(60_000, async () => ({ n: ++builds, name: 'a' }));
+
+    await cache.get();
+    cache.patch((v) => ({ ...v, name: 'b' }));
+
+    expect(await cache.get()).toEqual({ n: 1, name: 'b' });
+    expect(builds).toBe(1);
+    expect(cache.version).toBe(2);
+  });
+
+  it('discards a build that was running when the value was patched', async () => {
+    let builds = 0;
+    const cache = new TtlCache(60_000, async () => {
+      const n = ++builds;
+      await new Promise((r) => setTimeout(r, 20));
+      return { n };
+    });
+
+    const inFlight = cache.get();
+    await new Promise((r) => setTimeout(r, 5));
+    cache.patch((v) => v);
+    await inFlight;
+
+    expect(await cache.get()).toEqual({ n: 2 });
+  });
 });

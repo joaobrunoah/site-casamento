@@ -54,6 +54,20 @@ export class TtlCache<T> {
     return this.inFlight;
   }
 
+  /**
+   * Applies a small edit to the cached value in place, so a write that only
+   * touches a field or two (a rename) does not force a full rebuild. Bumps the
+   * version so ETags change, and discards any build already running, which
+   * may have read the data before the write.
+   */
+  patch(edit: (value: T) => T): void {
+    this.generation += 1;
+    if (this.value !== null) {
+      this.value = edit(this.value);
+      this.versionCounter += 1;
+    }
+  }
+
   invalidate(): void {
     this.value = null;
     this.builtAt = 0;

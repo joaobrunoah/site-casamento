@@ -419,12 +419,21 @@ export class PhotosService {
     if (!trimmed) throw new Error('a person needs a name');
 
     await this.db.collection('people').doc(id).update({ name: trimmed, updatedAt: new Date() });
-    this.invalidate();
+    this.patchPerson(id, { name: trimmed, named: isNamed(trimmed) });
   }
 
   async setHidden(id: string, hidden: boolean): Promise<void> {
     await this.db.collection('people').doc(id).update({ hidden, updatedAt: new Date() });
-    this.invalidate();
+    this.patchPerson(id, { hidden });
+  }
+
+  /** Name and visibility live only on the person's summary, so the cached
+   *  index is edited in place: rebuilding it re-signs every photo URL. */
+  private patchPerson(id: string, changes: Partial<PersonSummary>): void {
+    this.index.patch((idx) => ({
+      ...idx,
+      people: idx.people.map((p) => (p.id === id ? { ...p, ...changes } : p)),
+    }));
   }
 
   /** Attach (or, with null, detach) many faces in one plan. Clears any dismissal. */

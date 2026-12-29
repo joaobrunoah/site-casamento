@@ -25,7 +25,7 @@ const PhotoGrid: React.FC<Props> = ({ photos, onOpen, onImageError }) => {
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [photos.length]);
+  }, [photos.length, visible]); // re-observe after each batch, or a tall screen that still shows the sentinel never loads more
 
   return (
     <>

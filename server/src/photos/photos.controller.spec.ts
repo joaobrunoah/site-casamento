@@ -41,6 +41,28 @@ describe('PhotosController', () => {
     expect(res.headers.etag).toBe('W/"photos-abc-1"');
   });
 
+  it('serves the people list without the photos', async () => {
+    const people = [{ id: 'alice', name: 'Alice' }];
+    const service = stubService({
+      getIndex: jest.fn().mockResolvedValue({ version: 3, photos: [{ id: 'p1' }], people }),
+    });
+    const res = fakeRes();
+
+    const body = await new PhotosController(service).people(undefined, res);
+
+    expect(body).toEqual({ version: 3, people });
+    expect(res.headers.etag).toBe('W/"people-abc-3"');
+  });
+
+  it('answers 304 for an unchanged people list', async () => {
+    const res = fakeRes();
+
+    const body = await new PhotosController(stubService()).people('W/"people-abc-1"', res);
+
+    expect(body).toBeUndefined();
+    expect(res.statusCode).toBe(304);
+  });
+
   it('answers 304 when the client already has that version', async () => {
     const service = stubService();
     const res = fakeRes();

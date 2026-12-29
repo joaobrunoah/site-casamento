@@ -3,23 +3,114 @@ import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import FaceAvatar from '../components/photos/FaceAvatar';
 import UnassignedQueue from '../components/photos/UnassignedQueue';
-import { AdminIndex, fetchAdminIndex } from '../utils/photosApi';
+import { AdminPeople, AdminPerson, fetchAdminPeople, updatePerson } from '../utils/photosApi';
 import { searchPeople } from '../utils/photoFilter';
 import './AdminGifts.css';
 import './AdminPhotos.css';
 
 type Tab = 'pessoas' | 'sem-dono';
 
+const isNamed = (name: string) => !/^Pessoa \d+$/.test(name);
+
+/** One person in the list, with the name and visibility editable in place. */
+const PersonCard: React.FC<{
+  person: AdminPerson;
+  onSave: (changes: { name?: string; hidden?: boolean }) => Promise<void>;
+}> = ({ person, onSave }) => {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(person.name);
+  const [error, setError] = useState(false);
+  const link = `/admin/fotos/pessoas/${person.id}`;
+
+  const save = (changes: { name?: string; hidden?: boolean }) => {
+    setError(false);
+    onSave(changes).catch(() => setError(true));
+  };
+
+  const finishEditing = () => {
+    setEditing(false);
+    const trimmed = draft.trim();
+    if (trimmed && trimmed !== person.name) save({ name: trimmed });
+    else setDraft(person.name);
+  };
+
+  return (
+    <div className={`person-card ${person.hidden ? 'person-card-hidden' : ''}`}>
+      <Link to={link} className="person-card-photo" aria-label={`Ver rostos de ${person.name}`}>
+        <FaceAvatar url={person.coverUrl} name={person.name} size={96} />
+      </Link>
+      {editing ? (
+        <input
+          className="person-card-input"
+          value={draft}
+          autoFocus
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={finishEditing}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+            if (e.key === 'Escape') {
+              setDraft(person.name);
+              setEditing(false);
+            }
+          }}
+          aria-label="Nome"
+        />
+      ) : (
+        <button
+          type="button"
+          className="person-card-name"
+          title="Editar nome"
+          onClick={() => {
+            setDraft(person.name);
+            setEditing(true);
+          }}
+        >
+          {person.name} <span aria-hidden="true">✎</span>
+        </button>
+      )}
+      <Link to={link} className="person-card-meta">{person.photoCount} fotos</Link>
+      <span className="person-card-badges">
+        {!person.named && <span className="badge">sem nome</span>}
+        {person.hidden && <span className="badge badge-hidden">oculto</span>}
+      </span>
+      <button
+        type="button"
+        className="person-card-toggle"
+        onClick={() => save({ hidden: !person.hidden })}
+      >
+        {person.hidden ? 'Mostrar' : 'Ocultar'}
+      </button>
+      {error && <span className="person-card-error">Não salvou. Tente de novo.</span>}
+    </div>
+  );
+};
+
 const PeopleTab: React.FC = () => {
-  const [index, setIndex] = useState<AdminIndex | null>(null);
+  const [index, setIndex] = useState<AdminPeople | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
 
   useEffect(() => {
-    fetchAdminIndex().then(setIndex).catch((e: Error) => setError(e.message));
+    fetchAdminPeople().then(setIndex).catch((e: Error) => setError(e.message));
   }, []);
 
   const people = useMemo(() => searchPeople(index?.people ?? [], query), [index, query]);
+
+  const replacePerson = (id: string, next: AdminPerson) =>
+    setIndex((prev) => prev && { ...prev, people: prev.people.map((p) => (p.id === id ? next : p)) });
+
+  /** Shows the change at once and sends one PATCH; puts it back if that fails. */
+  const savePerson = async (person: AdminPerson, changes: { name?: string; hidden?: boolean }) => {
+    const next = { ...person, ...changes };
+    if (changes.name !== undefined) next.named = isNamed(changes.name);
+    replacePerson(person.id, next);
+    try {
+      await updatePerson(person.id, changes);
+    } catch (e) {
+      replacePerson(person.id, person);
+      throw e;
+    }
+  };
 
   if (error) return <p className="photos-error">{error}</p>;
   if (!index) return <p>Carregando pessoas...</p>;
@@ -36,15 +127,7 @@ const PeopleTab: React.FC = () => {
       <p className="admin-photos-count">{people.length} pessoas</p>
       <div className="person-cards">
         {people.map((person) => (
-          <Link key={person.id} to={`/admin/fotos/pessoas/${person.id}`} className="person-card">
-            <FaceAvatar url={person.coverUrl} name={person.name} size={96} />
-            <span className="person-card-name">{person.name}</span>
-            <span className="person-card-meta">{person.photoCount} fotos</span>
-            <span className="person-card-badges">
-              {!person.named && <span className="badge">sem nome</span>}
-              {person.hidden && <span className="badge badge-hidden">oculto</span>}
-            </span>
-          </Link>
+          <PersonCard key={person.id} person={person} onSave={(changes) => savePerson(person, changes)} />
         ))}
       </div>
     </>

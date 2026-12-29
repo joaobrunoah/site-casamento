@@ -32,15 +32,48 @@
   padding: 12px;
   background: #fff;
   border-radius: 12px;
-  text-decoration: none;
   color: inherit;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
 .person-card:hover { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); }
-.person-card-name { font-weight: 600; text-align: center; }
-.person-card-meta { font-size: 0.85rem; color: #666; }
-.person-card-badges { display: flex; gap: 4px; }
+.person-card-hidden { opacity: 0.6; }
+.person-card-photo { display: block; border-radius: 50%; }
+.person-card-name {
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+  background: none;
+  border: none;
+  padding: 2px 4px;
+  border-radius: 4px;
+  cursor: text;
+  color: inherit;
+}
+.person-card-name span { color: #999; font-weight: normal; font-size: 0.85em; }
+.person-card-name:hover { background: #f3f3f3; }
+.person-card-input {
+  width: 100%;
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+  padding: 2px 4px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+}
+.person-card-meta { font-size: 0.85rem; color: #666; text-decoration: none; }
+.person-card-badges { display: flex; align-items: center; gap: 4px; min-height: 22px; }
+.person-card-toggle {
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 4px 10px;
+  border: 1px solid #ccc;
+  border-radius: 999px;
+  background: #fff;
+  cursor: pointer;
+}
+.person-card-toggle:hover { background: #f3f3f3; }
+.person-card-error { font-size: 0.75rem; color: #b00020; text-align: center; }
 
 .badge { font-size: 0.7rem; padding: 2px 6px; border-radius: 999px; background: #eee; color: #555; }
 .badge-hidden { background: #333; color: #fff; }

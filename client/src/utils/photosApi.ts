@@ -23,6 +23,9 @@ export interface AdminPerson {
 
 export interface AdminIndex { version: number; photos: PhotoEntry[]; people: AdminPerson[] }
 
+/** The people list without the photos, for screens that show only people. */
+export interface AdminPeople { version: number; people: AdminPerson[] }
+
 export interface GuestPerson { id: string; name: string | null; coverUrl: string | null; photoCount: number }
 
 export interface GuestIndex { version: number; photos: PhotoEntry[]; people: GuestPerson[] }
@@ -78,6 +81,8 @@ async function adminRequest<T>(path: string, init: RequestInit = {}): Promise<T>
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
 
 export const fetchAdminIndex = () => adminRequest<AdminIndex>('photos');
+
+export const fetchAdminPeople = () => adminRequest<AdminPeople>('photos/people');
 
 /** The detail endpoint signs without a download disposition, so it opens inline. */
 export const fetchPhotoLargeUrl = (id: string) =>

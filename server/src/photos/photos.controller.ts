@@ -59,6 +59,25 @@ export class PhotosController {
     return index;
   }
 
+  /** The people list alone: the admin's people screens need no photos, and
+   *  the full index is mostly photo entries with two signed URLs each. */
+  @Get('people')
+  async people(
+    @Headers('if-none-match') ifNoneMatch: string | undefined,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<{ version: number; people: PersonSummary[] } | undefined> {
+    const index = await this.photos.getIndex();
+    const etag = `W/"people-${this.photos.instanceId}-${index.version}"`;
+
+    res.setHeader('ETag', etag);
+    res.setHeader('Cache-Control', 'private, must-revalidate');
+    if (ifNoneMatch === etag) {
+      res.status(304);
+      return undefined;
+    }
+    return { version: index.version, people: index.people };
+  }
+
   @Post('people')
   createPerson(@Body() body: { name?: string }): Promise<PersonSummary> {
     return asBadRequest(() => this.photos.createPerson(body?.name ?? ''));

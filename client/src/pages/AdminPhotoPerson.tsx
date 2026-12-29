@@ -6,10 +6,10 @@ import FaceGrid from '../components/photos/FaceGrid';
 import PersonPicker from '../components/photos/PersonPicker';
 import {
   AdminFace,
-  AdminIndex,
+  AdminPeople,
   assignFaces,
   createPerson,
-  fetchAdminIndex,
+  fetchAdminPeople,
   fetchPersonFaces,
   mergePeople,
   updatePerson,
@@ -23,7 +23,7 @@ const AdminPhotoPerson: React.FC = () => {
   const { isAuthenticated } = useAuth();
   const { id = '' } = useParams();
   const navigate = useNavigate();
-  const [index, setIndex] = useState<AdminIndex | null>(null);
+  const [index, setIndex] = useState<AdminPeople | null>(null);
   const [faces, setFaces] = useState<AdminFace[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [name, setName] = useState('');
@@ -33,7 +33,7 @@ const AdminPhotoPerson: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
-    const [idx, list] = await Promise.all([fetchAdminIndex(), fetchPersonFaces(id)]);
+    const [idx, list] = await Promise.all([fetchAdminPeople(), fetchPersonFaces(id)]);
     setIndex(idx);
     setFaces(list);
     setSelected(new Set());
@@ -76,9 +76,23 @@ const AdminPhotoPerson: React.FC = () => {
     if (!trimmed || trimmed === person.name) return;
     run(async () => {
       await updatePerson(id, { name: trimmed });
-      await reload();
+      patchPerson({ name: trimmed });
     });
   };
+
+  /** A rename or a hide changes only this person, so there is no need to
+   *  fetch the whole index and every face again. */
+  const patchPerson = (changes: { name?: string; hidden?: boolean }) =>
+    setIndex((prev) =>
+      prev && {
+        ...prev,
+        people: prev.people.map((p) =>
+          p.id === id
+            ? { ...p, ...changes, named: changes.name !== undefined ? !/^Pessoa \d+$/.test(changes.name) : p.named }
+            : p,
+        ),
+      },
+    );
 
   const moveTo = (personId: string) => {
     setPicking(null);
@@ -112,8 +126,9 @@ const AdminPhotoPerson: React.FC = () => {
               disabled={busy}
               onChange={(e) =>
                 run(async () => {
-                  await updatePerson(id, { hidden: e.target.checked });
-                  await reload();
+                  const hidden = e.target.checked;
+                  await updatePerson(id, { hidden });
+                  patchPerson({ hidden });
                 })
               }
             />
