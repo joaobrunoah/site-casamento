@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { AdminFace } from '../../utils/photosApi';
 
 /** How many faces show at first and how many each "Ver mais" adds. */
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 50;
 
 interface Props {
   faces: AdminFace[];
