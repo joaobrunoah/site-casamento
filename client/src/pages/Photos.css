@@ -2,6 +2,9 @@
   max-width: 1200px;
   margin: 0 auto;
   padding: 16px 0 48px;
+  /* One light panel behind the filter and the pictures, over the site's
+     textured background. */
+  background: #faf9f7;
 }
 
 /* The site sets every heading in the BDScript script face; on the photo
