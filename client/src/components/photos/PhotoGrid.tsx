@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { PhotoEntry } from '../../utils/photosApi';
 
-const BATCH = 200;
+const BATCH = 50;
 
 interface Props {
   photos: PhotoEntry[];
@@ -9,7 +9,7 @@ interface Props {
   onImageError: () => void;
 }
 
-/** Renders 200 thumbnails at a time and appends more as the sentinel scrolls into view. */
+/** Renders 50 thumbnails at a time and appends more as the sentinel scrolls into view. */
 const PhotoGrid: React.FC<Props> = ({ photos, onOpen, onImageError }) => {
   const [visible, setVisible] = useState(BATCH);
   const sentinel = useRef<HTMLDivElement | null>(null);
@@ -21,7 +21,7 @@ const PhotoGrid: React.FC<Props> = ({ photos, onOpen, onImageError }) => {
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) setVisible((v) => Math.min(v + BATCH, photos.length));
       },
-      { rootMargin: '600px' },
+      { rootMargin: '200px' },
     );
     observer.observe(node);
     return () => observer.disconnect();

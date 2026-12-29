@@ -1,13 +1,20 @@
 .photos-page {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 16px 8px 48px;
+  padding: 16px 0 48px;
+}
+
+/* The site sets every heading in the BDScript script face; on the photo
+   pages titles use the body font so they stay readable. */
+.photos-page h1,
+.photos-page h2,
+.photos-page h3 {
+  font-family: 'Glacial Indifference', sans-serif;
 }
 
 .photos-title {
-  font-family: 'BDScript', 'Cormorant Garamond', serif;
-  font-size: 2.4rem;
-  font-weight: normal;
+  font-size: 1.8rem;
+  font-weight: 600;
   margin: 0 0 8px;
 }
 
@@ -48,7 +55,7 @@
   top: 70px; /* below the sticky site header */
   z-index: 5;
   background: #faf9f7;
-  padding-bottom: 8px;
+  padding: 10px;
 }
 
 .people-filter { display: flex; flex-direction: column; gap: 8px; }
@@ -114,6 +121,8 @@
 .photos-count { margin: 4px 0 0; color: #666; font-size: 0.9rem; }
 
 .photo-grid {
+  /* Same 10px inset as the filter above, so both edges line up. */
+  padding: 0 10px;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 3px;

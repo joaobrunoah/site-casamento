@@ -1,3 +1,10 @@
+.admin-photos h1,
+.admin-photos h2,
+.admin-photos h3,
+.picker h3 {
+  font-family: 'Glacial Indifference', sans-serif;
+}
+
 .admin-photos-search {
   width: 100%;
   max-width: 360px;
