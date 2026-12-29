@@ -378,6 +378,26 @@ describe('PhotosService mutations (emulator)', () => {
     await expect(service.setCover('alice', 'ghost')).rejects.toThrow(/not one of this person's faces/);
   });
 
+  it('signs the originals asked for, skipping unknown ids and de-duplicating names', async () => {
+    await db.collection('photos').doc('ph3').set({
+      fileName: 'ph1.JPG', paths: { original: 'o3', large: 'l', thumb: 't' },
+      width: 1, height: 1, takenAt: null, peopleIds: [], faceCount: 0,
+    });
+    await db.collection('photos').doc('ph1').update({ 'paths.original': 'o1' });
+
+    const files = await service.originalDownloads(['ph1', 'ghost', 'ph3', 'ph1']);
+
+    expect(files).toEqual([
+      { id: 'ph1', fileName: 'ph1.jpg', url: 'https://signed.example/o1' },
+      { id: 'ph3', fileName: 'ph1 (2).JPG', url: 'https://signed.example/o3' },
+    ]);
+  });
+
+  it('refuses too many photos at once', async () => {
+    const ids = Array.from({ length: PhotosService.MAX_DOWNLOAD + 1 }, (_, i) => `x${i}`);
+    await expect(service.originalDownloads(ids)).rejects.toThrow(/at most/);
+  });
+
   it('hides and unhides a person', async () => {
     await service.setHidden('alice', true);
     expect((await db.collection('people').doc('alice').get()).data()!.hidden).toBe(true);

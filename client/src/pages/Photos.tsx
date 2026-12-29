@@ -10,9 +10,11 @@ import {
   WrongPasswordError,
   clearGuestPassword,
   fetchGuestIndex,
+  fetchOriginalDownloads,
   getGuestPassword,
   saveGuestPassword,
 } from '../utils/photosApi';
+import { ZipProgress, downloadAsZips } from '../utils/zipDownload';
 import './Photos.css';
 
 const REFRESH_COOLDOWN_MS = 60_000;
@@ -23,6 +25,11 @@ const Photos: React.FC = () => {
   const [gateError, setGateError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [open, setOpen] = useState<number | null>(null);
+  // Selection for download. Kept by id, so it survives changing the filter.
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [progress, setProgress] = useState<ZipProgress | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
   const lastRefresh = useRef(0);
   // Mirrors whether an index is loaded, so `load` can stay stable.
@@ -81,6 +88,41 @@ const Photos: React.FC = () => {
     setParams(ids.length ? { p: ids.join(',') } : {}, { replace: true });
   };
 
+  const togglePick = (id: string) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const stopPicking = () => {
+    setPicking(false);
+    setPicked(new Set());
+    setDownloadError(null);
+  };
+
+  const allShownPicked = shown.length > 0 && shown.every((p) => picked.has(p.id));
+
+  const download = async () => {
+    const password = getGuestPassword();
+    if (!password || picked.size === 0) return;
+    setDownloadError(null);
+    setProgress({ done: 0, total: picked.size });
+    try {
+      // In gallery order, so the zip lists them as the page does.
+      const ids = (index?.photos ?? []).filter((p) => picked.has(p.id)).map((p) => p.id);
+      const files = await fetchOriginalDownloads(password, ids);
+      await downloadAsZips(files, 'fotos-casamento', setProgress);
+      stopPicking();
+    } catch (error) {
+      if (error instanceof WrongPasswordError) return load(password);
+      setDownloadError('O download falhou. Tente de novo, talvez com menos fotos.');
+    } finally {
+      setProgress(null);
+    }
+  };
+
   if (needsPassword) {
     return (
       <div className="photos-page">
@@ -96,9 +138,49 @@ const Photos: React.FC = () => {
     <div className="photos-page">
       <div className="photos-sticky">
         <PeopleFilter people={index.people} selected={selected} onChange={setSelected} />
-        <p className="photos-count">
-          {shown.length} {shown.length === 1 ? 'foto' : 'fotos'}
-        </p>
+        <div className="photos-toolbar">
+          <p className="photos-count">
+            {shown.length} {shown.length === 1 ? 'foto' : 'fotos'}
+            {picking && ` · ${picked.size} ${picked.size === 1 ? 'selecionada' : 'selecionadas'}`}
+          </p>
+          {!picking ? (
+            <button className="photos-action" onClick={() => setPicking(true)}>
+              Selecionar
+            </button>
+          ) : progress ? (
+            <span className="photos-progress">
+              Baixando {progress.done} de {progress.total}...
+            </span>
+          ) : (
+            <div className="photos-actions">
+              <button
+                className="photos-action"
+                onClick={() =>
+                  setPicked((prev) => {
+                    const next = new Set(prev);
+                    shown.forEach((p) => (allShownPicked ? next.delete(p.id) : next.add(p.id)));
+                    return next;
+                  })
+                }
+              >
+                {allShownPicked ? 'Desmarcar todas' : 'Selecionar todas'}
+              </button>
+              <button className="photos-action photos-action-primary" disabled={picked.size === 0} onClick={download}>
+                Baixar
+              </button>
+              <button className="photos-action" onClick={stopPicking}>
+                Cancelar
+              </button>
+            </div>
+          )}
+        </div>
+        {picking && !progress && picked.size > 0 && (
+          <p className="photos-hint">
+            Fotos na qualidade original, cerca de {Math.max(1, Math.round(picked.size * 15))} MB.
+            {picked.size > 30 && ' Vão em mais de um arquivo .zip.'}
+          </p>
+        )}
+        {downloadError && <p className="photos-error">{downloadError}</p>}
       </div>
       {shown.length === 0 ? (
         <p className="photos-empty">Nenhuma foto com todas essas pessoas juntas.</p>
@@ -108,6 +190,8 @@ const Photos: React.FC = () => {
           photos={shown}
           onOpen={setOpen}
           onImageError={refreshOnError}
+          picked={picking ? picked : undefined}
+          onTogglePick={togglePick}
         />
       )}
       {open !== null && (

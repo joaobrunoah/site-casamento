@@ -22,7 +22,11 @@ describe('GET /photos/public', () => {
       .overrideProvider(FirebaseService)
       .useValue({})
       .overrideProvider(PhotosService)
-      .useValue({ instanceId: 'abc', getIndex: jest.fn().mockResolvedValue(adminIndex) })
+      .useValue({
+        instanceId: 'abc',
+        getIndex: jest.fn().mockResolvedValue(adminIndex),
+        originalDownloads: jest.fn().mockResolvedValue([{ id: 'ph1', fileName: 'a.jpg', url: 'u' }]),
+      })
       .compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -60,5 +64,21 @@ describe('GET /photos/public', () => {
   it('keeps the admin routes behind the admin guard', async () => {
     const res = await request(app.getHttpServer()).get('/photos').set('X-Guest-Pass', 'festa');
     expect(res.status).toBe(401);
+  });
+
+  it('signs originals for a guest with the password', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/photos/public/originals')
+      .set('X-Guest-Pass', 'festa')
+      .send({ ids: ['ph1'] });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ files: [{ id: 'ph1', fileName: 'a.jpg', url: 'u' }] });
+  });
+
+  it('refuses originals without the password, and a malformed list', async () => {
+    const server = app.getHttpServer();
+    expect((await request(server).post('/photos/public/originals').send({ ids: ['ph1'] })).status).toBe(401);
+    const bad = await request(server).post('/photos/public/originals').set('X-Guest-Pass', 'festa').send({ ids: [] });
+    expect(bad.status).toBe(400);
   });
 });

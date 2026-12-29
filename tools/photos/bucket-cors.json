@@ -1,0 +1,12 @@
+[
+  {
+    "origin": [
+      "https://casamento-mari-joao.web.app",
+      "https://casamento-mari-joao.firebaseapp.com",
+      "http://localhost:3000"
+    ],
+    "method": ["GET"],
+    "responseHeader": ["Content-Length", "Content-Type"],
+    "maxAgeSeconds": 3600
+  }
+]

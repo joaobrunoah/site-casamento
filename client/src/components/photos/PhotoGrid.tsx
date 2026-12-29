@@ -7,10 +7,13 @@ interface Props {
   photos: PhotoEntry[];
   onOpen: (index: number) => void;
   onImageError: () => void;
+  /** When given, the grid is in selection mode: a tap toggles a photo instead of opening it. */
+  picked?: Set<string>;
+  onTogglePick?: (id: string) => void;
 }
 
 /** Renders 50 thumbnails at a time and appends more as the sentinel scrolls into view. */
-const PhotoGrid: React.FC<Props> = ({ photos, onOpen, onImageError }) => {
+const PhotoGrid: React.FC<Props> = ({ photos, onOpen, onImageError, picked, onTogglePick }) => {
   const [visible, setVisible] = useState(BATCH);
   const sentinel = useRef<HTMLDivElement | null>(null);
 
@@ -31,8 +34,14 @@ const PhotoGrid: React.FC<Props> = ({ photos, onOpen, onImageError }) => {
     <>
       <div className="photo-grid">
         {photos.slice(0, visible).map((photo, i) => (
-          <button key={photo.id} className="photo-grid-item" onClick={() => onOpen(i)}>
+          <button
+            key={photo.id}
+            className={`photo-grid-item ${picked?.has(photo.id) ? 'picked' : ''}`}
+            onClick={() => (picked && onTogglePick ? onTogglePick(photo.id) : onOpen(i))}
+            aria-pressed={picked ? picked.has(photo.id) : undefined}
+          >
             <img src={photo.thumbUrl} alt="" loading="lazy" onError={onImageError} />
+            {picked && <span className="photo-grid-check" aria-hidden="true">✓</span>}
           </button>
         ))}
       </div>

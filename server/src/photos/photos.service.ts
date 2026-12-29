@@ -12,6 +12,7 @@ import {
 import {
   AdminFace,
   FaceDetail,
+  OriginalDownload,
   PersonSummary,
   PhotoDetail,
   PhotoIndex,
@@ -40,6 +41,17 @@ function byTakenAt(a: PhotoIndexEntry & { fileName: string }, b: PhotoIndexEntry
   if (a.takenAt) return -1;
   if (b.takenAt) return 1;
   return a.fileName.localeCompare(b.fileName);
+}
+
+/** "a.jpg", "a.jpg" -> "a.jpg", "a (2).jpg". Comparison ignores case, as zips on Windows and macOS do. */
+function uniqueName(name: string, used: Set<string>): string {
+  const dot = name.lastIndexOf('.');
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : '';
+  let candidate = name;
+  for (let n = 2; used.has(candidate.toLowerCase()); n += 1) candidate = `${stem} (${n})${ext}`;
+  used.add(candidate.toLowerCase());
+  return candidate;
 }
 
 export class PhotosService {
@@ -425,6 +437,41 @@ export class PhotosService {
   async setHidden(id: string, hidden: boolean): Promise<void> {
     await this.db.collection('people').doc(id).update({ hidden, updatedAt: new Date() });
     this.patchPerson(id, { hidden });
+  }
+
+  /** Most photos a guest can download in one request. */
+  static readonly MAX_DOWNLOAD = 2000;
+
+  /**
+   * Signed links to the original files, in the order asked. Unknown ids are
+   * skipped. File names are de-duplicated so they can sit side by side in a zip.
+   */
+  async originalDownloads(ids: string[]): Promise<OriginalDownload[]> {
+    if (ids.length > PhotosService.MAX_DOWNLOAD) {
+      throw new Error(`at most ${PhotosService.MAX_DOWNLOAD} photos at a time`);
+    }
+    const unique = Array.from(new Set(ids));
+    const docs = [];
+    for (let i = 0; i < unique.length; i += PhotosService.BATCH_LIMIT) {
+      const chunk = unique.slice(i, i + PhotosService.BATCH_LIMIT);
+      docs.push(
+        ...(await this.db.getAll(...chunk.map((id) => this.db.collection('photos').doc(id)), {
+          fieldMask: ['fileName', 'paths.original'],
+        })),
+      );
+    }
+
+    const rows = docs
+      .filter((doc) => doc.exists && doc.data()?.paths?.original)
+      .map((doc) => ({
+        id: doc.id,
+        fileName: (doc.data()!.fileName as string | undefined) || `${doc.id}.jpg`,
+        path: doc.data()!.paths.original as string,
+      }));
+
+    const urls = await Promise.all(rows.map((r) => signedUrl(this.bucket, r.path)));
+    const used = new Set<string>();
+    return rows.map((r, i) => ({ id: r.id, fileName: uniqueName(r.fileName, used), url: urls[i] }));
   }
 
   /** Makes one of the person's own faces their cover crop. */

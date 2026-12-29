@@ -62,6 +62,20 @@ export async function fetchGuestIndex(password: string): Promise<GuestIndex> {
   return res.json();
 }
 
+export interface OriginalDownload { id: string; fileName: string; url: string }
+
+/** Signed links to the full-quality originals of the chosen photos. */
+export async function fetchOriginalDownloads(password: string, ids: string[]): Promise<OriginalDownload[]> {
+  const res = await fetch(getApiUrl('photos/public/originals'), {
+    method: 'POST',
+    headers: { 'X-Guest-Pass': encodeURIComponent(password), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids }),
+  });
+  if (res.status === 401) throw new WrongPasswordError();
+  if (!res.ok) throw new Error(`Erro ${res.status} ao preparar o download`);
+  return (await res.json()).files;
+}
+
 async function adminRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(getApiUrl(path), { ...init, headers: getAuthHeaders() });
   if (!res.ok) {
