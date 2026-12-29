@@ -11,11 +11,12 @@ function photo(id: string, peopleIds: string[]) {
 
 const index: PhotoIndex = {
   version: 7,
-  photos: [photo('ph1', ['alice', 'secret', 'p12']), photo('ph2', ['faceless'])],
+  photos: [photo('ph1', ['alice', 'secret', 'p12', 'few']), photo('ph2', ['faceless'])],
   people: [
     person('alice'),
     person('secret', { hidden: true }),
-    person('p12', { name: 'Pessoa 12', named: false }),
+    person('p12', { name: 'Pessoa 12', named: false, photoCount: 5 }),
+    person('few', { name: 'Pessoa 13', named: false, photoCount: 4 }),
     person('faceless', { name: 'Pessoa 3', named: false, coverUrl: null }),
     person('empty', { photoCount: 0 }),
   ],
@@ -28,7 +29,7 @@ describe('toGuestIndex', () => {
     expect(guest.version).toBe(7);
   });
 
-  it('drops hidden people, faceless unnamed people, and people with no photos', () => {
+  it('drops hidden people, faceless unnamed people, unnamed people with under 5 photos, and people with no photos', () => {
     expect(guest.people.map((p) => p.id)).toEqual(['alice', 'p12']);
   });
 
