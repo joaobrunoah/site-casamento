@@ -104,6 +104,11 @@ const PeopleTab: React.FC = () => {
     [index, query],
   );
 
+  const totals = useMemo(() => {
+    const all = index?.people ?? [];
+    return { all: all.length, hidden: all.filter((p) => p.hidden).length };
+  }, [index]);
+
   const replacePerson = (id: string, next: AdminPerson) =>
     setIndex((prev) => prev && { ...prev, people: prev.people.map((p) => (p.id === id ? next : p)) });
 
@@ -132,7 +137,10 @@ const PeopleTab: React.FC = () => {
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
-      <p className="admin-photos-count">{people.length} pessoas</p>
+      <p className="admin-photos-count">
+        {totals.all} pessoas no total · {totals.all - totals.hidden} aparecem · {totals.hidden} ocultas
+        {query.trim() && ` · ${people.length} na busca`}
+      </p>
       <div className="person-cards">
         {people.map((person) => (
           <PersonCard key={person.id} person={person} onSave={(changes) => savePerson(person, changes)} />
