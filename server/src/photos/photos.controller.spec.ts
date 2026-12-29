@@ -12,6 +12,7 @@ function stubService(overrides: Partial<Record<string, any>> = {}) {
     mergePeople: jest.fn().mockResolvedValue(undefined),
     addPersonToPhoto: jest.fn().mockResolvedValue('face123'),
     setHidden: jest.fn().mockResolvedValue(undefined),
+    setCover: jest.fn().mockResolvedValue(undefined),
     assignFaces: jest.fn().mockResolvedValue(undefined),
     dismissFaces: jest.fn().mockResolvedValue(undefined),
     listPersonFaces: jest.fn().mockResolvedValue([{ id: 'f1' }]),
@@ -95,6 +96,13 @@ describe('PhotosController', () => {
   it('404s for a photo that does not exist', async () => {
     const service = stubService({ getPhoto: jest.fn().mockResolvedValue(null) });
     await expect(new PhotosController(service).photo('gone')).rejects.toThrow(NotFoundException);
+  });
+
+  it('passes a cover choice through', async () => {
+    const service = stubService();
+    await new PhotosController(service).rename('alice', { coverFaceId: 'f1' });
+    expect(service.setCover).toHaveBeenCalledWith('alice', 'f1');
+    expect(service.renamePerson).not.toHaveBeenCalled();
   });
 
   it('passes a rename through', async () => {

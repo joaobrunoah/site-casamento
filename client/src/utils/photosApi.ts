@@ -96,7 +96,7 @@ export const fetchUnassignedFaces = () =>
 
 export const createPerson = (name: string) => adminRequest<AdminPerson>('photos/people', json('POST', { name }));
 
-export const updatePerson = (id: string, patch: { name?: string; hidden?: boolean }) =>
+export const updatePerson = (id: string, patch: { name?: string; hidden?: boolean; coverFaceId?: string }) =>
   adminRequest<void>(`photos/people/${encodeURIComponent(id)}`, json('PATCH', patch));
 
 export const mergePeople = (sourceId: string, targetId: string) =>

@@ -92,13 +92,18 @@ export class PhotosController {
   }
 
   @Patch('people/:id')
-  async rename(@Param('id') id: string, @Body() body: { name?: string; hidden?: boolean }) {
+  async rename(
+    @Param('id') id: string,
+    @Body() body: { name?: string; hidden?: boolean; coverFaceId?: string },
+  ) {
     await asBadRequest(async () => {
       const hasName = typeof body?.name === 'string';
       const hasHidden = typeof body?.hidden === 'boolean';
-      if (!hasName && !hasHidden) throw new Error('nothing to update');
+      const hasCover = typeof body?.coverFaceId === 'string' && body.coverFaceId !== '';
+      if (!hasName && !hasHidden && !hasCover) throw new Error('nothing to update');
       if (hasName) await this.photos.renamePerson(id, body.name!);
       if (hasHidden) await this.photos.setHidden(id, body.hidden!);
+      if (hasCover) await this.photos.setCover(id, body.coverFaceId!);
     });
     return { success: true };
   }

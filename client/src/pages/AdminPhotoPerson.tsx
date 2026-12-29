@@ -82,7 +82,7 @@ const AdminPhotoPerson: React.FC = () => {
 
   /** A rename or a hide changes only this person, so there is no need to
    *  fetch the whole index and every face again. */
-  const patchPerson = (changes: { name?: string; hidden?: boolean }) =>
+  const patchPerson = (changes: { name?: string; hidden?: boolean; coverUrl?: string | null }) =>
     setIndex((prev) =>
       prev && {
         ...prev,
@@ -103,6 +103,10 @@ const AdminPhotoPerson: React.FC = () => {
   };
 
   const target = mergeTarget ? index.people.find((p) => p.id === mergeTarget) : null;
+
+  // The cover is one face's crop, so it can be chosen only with one face selected.
+  const onlySelected = selected.size === 1 ? faces.find((f) => selected.has(f.id)) : undefined;
+  const coverCandidate = onlySelected?.cropUrl ? onlySelected : undefined;
 
   return (
     <div className="admin-gifts admin-photos">
@@ -183,6 +187,20 @@ const AdminPhotoPerson: React.FC = () => {
             Remover desta pessoa
           </button>
           <button disabled={busy} onClick={() => setPicking('move')}>Mover para...</button>
+          {coverCandidate && (
+            <button
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await updatePerson(id, { coverFaceId: coverCandidate.id });
+                  patchPerson({ coverUrl: coverCandidate.cropUrl });
+                  setSelected(new Set());
+                })
+              }
+            >
+              Usar como capa
+            </button>
+          )}
           <button onClick={() => setSelected(new Set())}>Limpar seleção</button>
         </div>
       )}

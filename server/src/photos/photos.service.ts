@@ -427,7 +427,20 @@ export class PhotosService {
     this.patchPerson(id, { hidden });
   }
 
-  /** Name and visibility live only on the person's summary, so the cached
+  /** Makes one of the person's own faces their cover crop. */
+  async setCover(personId: string, faceId: string): Promise<void> {
+    const [face] = await this.db.getAll(this.db.collection('faces').doc(faceId), {
+      fieldMask: ['personId', 'cropPath'],
+    });
+    const data = face.exists ? face.data() : undefined;
+    if (!data || data.personId !== personId) throw new Error(`face ${faceId} is not one of this person's faces`);
+    if (!data.cropPath) throw new Error(`face ${faceId} has no crop to use as a cover`);
+
+    await this.db.collection('people').doc(personId).update({ coverFacePath: data.cropPath, updatedAt: new Date() });
+    this.patchPerson(personId, { coverUrl: await signedUrl(this.bucket, data.cropPath) });
+  }
+
+  /** Name, visibility and cover live only on the person's summary, so the cached
    *  index is edited in place: rebuilding it re-signs every photo URL. */
   private patchPerson(id: string, changes: Partial<PersonSummary>): void {
     this.index.patch((idx) => ({

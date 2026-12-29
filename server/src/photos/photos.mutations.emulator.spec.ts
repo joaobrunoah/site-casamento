@@ -360,6 +360,24 @@ describe('PhotosService mutations (emulator)', () => {
     await expect(service.listPersonFaces('ghost')).rejects.toThrow(/unknown person/);
   });
 
+  it('sets a person\'s cover to one of their faces', async () => {
+    await db.collection('faces').doc('f5').set({
+      photoId: 'ph1', personId: 'alice', assignedBy: 'admin', source: 'detected',
+      cropPath: 'c5', bbox: null, embedding: [0.1],
+    });
+    await service.getIndex();
+
+    await service.setCover('alice', 'f5');
+
+    expect((await db.collection('people').doc('alice').get()).data()!.coverFacePath).toBe('c5');
+    expect((await service.getIndex()).people.find((p) => p.id === 'alice')!.coverUrl).toBe('https://signed.example/c5');
+  });
+
+  it('refuses a cover face that belongs to someone else', async () => {
+    await expect(service.setCover('alice', 'f2')).rejects.toThrow(/not one of this person's faces/);
+    await expect(service.setCover('alice', 'ghost')).rejects.toThrow(/not one of this person's faces/);
+  });
+
   it('hides and unhides a person', async () => {
     await service.setHidden('alice', true);
     expect((await db.collection('people').doc('alice').get()).data()!.hidden).toBe(true);
