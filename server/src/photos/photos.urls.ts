@@ -11,6 +11,17 @@ export const INDEX_CACHE_TTL_MS = 60 * 60 * 1000;
  * The slice of a GCS Bucket this module needs. Declared structurally so tests
  * can pass a fake; firebase-admin's Bucket satisfies it as-is.
  */
+/**
+ * One listed object. With a `fields` mask, @google-cloud/storage returns the
+ * raw JSON items (size at the top level) instead of File objects (size under
+ * metadata), so both shapes are accepted.
+ */
+export interface ListedObject {
+  name: string;
+  size?: string | number;
+  metadata?: { size?: string | number };
+}
+
 export interface SigningBucket {
   file(path: string): {
     getSignedUrl(opts: Record<string, unknown>): Promise<[string]>;
@@ -18,7 +29,7 @@ export interface SigningBucket {
     createReadStream?(): NodeJS.ReadableStream;
   };
   /** Lists objects with their sizes; fakes for signing can omit it. */
-  getFiles?(opts: Record<string, unknown>): Promise<[{ name: string; metadata: { size?: string | number } }[]]>;
+  getFiles?(opts: Record<string, unknown>): Promise<[ListedObject[]]>;
 }
 
 /**

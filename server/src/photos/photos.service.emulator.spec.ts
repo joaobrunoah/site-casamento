@@ -94,7 +94,8 @@ describe('PhotosService reads (emulator)', () => {
       ...fakeBucket(),
       getFiles: async () => [[
         { name: 'photos/p1/original.jpg', metadata: { size: '15000000' } },
-        { name: 'photos/p1/large.jpg', metadata: { size: 250000 } },
+        // The raw item shape a `fields` listing returns.
+        { name: 'photos/p1/large.jpg', size: '250000' },
       ]] as any,
     }));
 

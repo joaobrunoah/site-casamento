@@ -123,7 +123,7 @@ export class PhotosService {
     if (!this.bucket.getFiles) return new Map();
     try {
       const [files] = await this.bucket.getFiles({ autoPaginate: true, fields: 'items(name,size),nextPageToken' });
-      return new Map(files.map((f) => [f.name, Number(f.metadata.size) || 0]));
+      return new Map(files.map((f) => [f.name, Number(f.size ?? f.metadata?.size) || 0]));
     } catch (error) {
       console.warn('photos: could not list object sizes', error);
       return new Map();
