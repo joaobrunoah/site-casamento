@@ -45,15 +45,18 @@ export async function fetchGuestIndex(): Promise<GuestIndex> {
   return res.json();
 }
 
-/** Most photos in one zip; the server refuses more. */
-export const MAX_ZIP_PHOTOS = 200;
+export type ZipQuality = 'original' | 'leve';
+
+/** Most photos in one zip, per quality; the server refuses more. */
+export const MAX_ZIP_PHOTOS: Record<ZipQuality, number> = { original: 200, leve: 2000 };
 
 /**
- * Asks the server for a zip of the photos' originals. A plain form post, so
- * the browser's own download manager saves it as it streams in: nothing is
- * held in the page's memory, and the page itself does not navigate away.
+ * Asks the server for a zip of the photos: the originals, or the light
+ * 1600px versions. A plain form post, so the browser's own download manager
+ * saves it as it streams in: nothing is held in the page's memory, and the
+ * page itself does not navigate away.
  */
-export function downloadOriginalsZip(ids: string[]): void {
+export function downloadPhotosZip(ids: string[], quality: ZipQuality): void {
   const form = document.createElement('form');
   form.method = 'POST';
   form.action = getApiUrl('photos/public/zip');
@@ -63,6 +66,11 @@ export function downloadOriginalsZip(ids: string[]): void {
   input.name = 'ids';
   input.value = ids.join(',');
   form.appendChild(input);
+  const q = document.createElement('input');
+  q.type = 'hidden';
+  q.name = 'quality';
+  q.value = quality;
+  form.appendChild(q);
   document.body.appendChild(form);
   form.submit();
   form.remove();

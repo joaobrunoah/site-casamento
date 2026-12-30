@@ -17,7 +17,7 @@ describe('/photos/public', () => {
   const writeZip = jest.fn(async (_files: unknown, out: NodeJS.WritableStream) => {
     out.end('PKzip');
   });
-  const originalFiles = jest.fn(async (ids: string[]) =>
+  const zipFiles = jest.fn(async (ids: string[], _quality: string) =>
     ids.filter((id) => id !== 'ghost').map((id) => ({ id, fileName: `${id}.jpg`, path: `o/${id}` })),
   );
 
@@ -26,7 +26,7 @@ describe('/photos/public', () => {
       .overrideProvider(FirebaseService)
       .useValue({})
       .overrideProvider(PhotosService)
-      .useValue({ instanceId: 'abc', getIndex: jest.fn().mockResolvedValue(adminIndex), originalFiles, writeZip })
+      .useValue({ instanceId: 'abc', getIndex: jest.fn().mockResolvedValue(adminIndex), zipFiles, writeZip })
       .compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -60,7 +60,23 @@ describe('/photos/public', () => {
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toBe('application/zip');
     expect(res.headers['content-disposition']).toContain('fotos-casamento.zip');
-    expect(originalFiles).toHaveBeenLastCalledWith(['ph1', 'ph2']);
+    expect(zipFiles).toHaveBeenLastCalledWith(['ph1', 'ph2'], 'original');
+  });
+
+  it('zips the light versions when asked', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/photos/public/zip')
+      .type('form')
+      .send({ ids: 'ph1', quality: 'leve' });
+
+    expect(res.status).toBe(200);
+    expect(res.headers['content-disposition']).toContain('fotos-casamento-leve.zip');
+    expect(zipFiles).toHaveBeenLastCalledWith(['ph1'], 'leve');
+  });
+
+  it('refuses an unknown quality', async () => {
+    const res = await request(app.getHttpServer()).post('/photos/public/zip').type('form').send({ ids: 'ph1', quality: 'max' });
+    expect(res.status).toBe(400);
   });
 
   it('refuses an empty list, and answers 404 when no photo exists', async () => {

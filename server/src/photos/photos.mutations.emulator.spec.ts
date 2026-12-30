@@ -387,7 +387,7 @@ describe('PhotosService mutations (emulator)', () => {
     });
     await db.collection('photos').doc('ph1').update({ 'paths.original': 'o1' });
 
-    const files = await service.originalFiles(['ph1', 'ghost', 'ph3', 'ph1']);
+    const files = await service.zipFiles(['ph1', 'ghost', 'ph3', 'ph1'], 'original');
 
     expect(files).toEqual([
       { id: 'ph1', fileName: 'ph1.jpg', path: 'o1' },
@@ -395,9 +395,18 @@ describe('PhotosService mutations (emulator)', () => {
     ]);
   });
 
+  it('lists the light versions, always named .jpg', async () => {
+    await db.collection('photos').doc('ph3').set({
+      fileName: 'IMG_7.HEIC', paths: { original: 'o3', large: 'l3', thumb: 't' },
+      width: 1, height: 1, takenAt: null, peopleIds: [], faceCount: 0,
+    });
+
+    expect(await service.zipFiles(['ph3'], 'leve')).toEqual([{ id: 'ph3', fileName: 'IMG_7.jpg', path: 'l3' }]);
+  });
+
   it('refuses too many photos in one zip', async () => {
-    const ids = Array.from({ length: PhotosService.MAX_ZIP + 1 }, (_, i) => `x${i}`);
-    await expect(service.originalFiles(ids)).rejects.toThrow(/at most/);
+    const ids = Array.from({ length: PhotosService.MAX_ZIP.original + 1 }, (_, i) => `x${i}`);
+    await expect(service.zipFiles(ids, 'original')).rejects.toThrow(/at most 200/);
   });
 
   it('streams the originals into a zip', async () => {

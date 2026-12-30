@@ -4,16 +4,19 @@ import Lightbox from '../components/photos/Lightbox';
 import PeopleFilter from '../components/photos/PeopleFilter';
 import PhotoGrid from '../components/photos/PhotoGrid';
 import { filterByPeople, parseSelection } from '../utils/photoFilter';
-import { GuestIndex, MAX_ZIP_PHOTOS, downloadOriginalsZip, fetchGuestIndex } from '../utils/photosApi';
+import { GuestIndex, MAX_ZIP_PHOTOS, ZipQuality, downloadPhotosZip, fetchGuestIndex } from '../utils/photosApi';
 import './Photos.css';
 
 const REFRESH_COOLDOWN_MS = 60_000;
 
-/** Measured across the bucket's originals; only used for the size estimate. */
-const AVERAGE_ORIGINAL_MB = 15;
+/** Measured across the bucket; only used for the size estimates. */
+const AVERAGE_MB: Record<ZipQuality, number> = { original: 15, leve: 0.25 };
 
-const formatSize = (mb: number) =>
-  mb >= 1000 ? `${(mb / 1000).toFixed(1).replace('.', ',')} GB` : `${Math.max(1, Math.round(mb))} MB`;
+const formatSize = (mb: number) => {
+  if (mb >= 1000) return `${(mb / 1000).toFixed(1).replace('.', ',')} GB`;
+  if (mb >= 1) return `${Math.round(mb)} MB`;
+  return `${Math.max(1, Math.round(mb * 1000))} KB`;
+};
 
 const Photos: React.FC = () => {
   const [index, setIndex] = useState<GuestIndex | null>(null);
@@ -22,7 +25,7 @@ const Photos: React.FC = () => {
   // Selection for download. Kept by id, so it survives changing the filter.
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [downloadStarted, setDownloadStarted] = useState(false);
+  const [downloadStarted, setDownloadStarted] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
   const lastRefresh = useRef(0);
   // Mirrors whether an index is loaded, so `load` can stay stable.
@@ -78,15 +81,18 @@ const Photos: React.FC = () => {
 
   const allShownPicked = shown.length > 0 && shown.every((p) => picked.has(p.id));
 
-  const tooMany = picked.size > MAX_ZIP_PHOTOS;
+  const tooMany = (quality: ZipQuality) => picked.size > MAX_ZIP_PHOTOS[quality];
 
-  const download = () => {
-    if (picked.size === 0 || tooMany) return;
+  const download = (quality: ZipQuality) => {
+    if (picked.size === 0 || tooMany(quality)) return;
     // In gallery order, so the zip lists them as the page does.
-    downloadOriginalsZip((index?.photos ?? []).filter((p) => picked.has(p.id)).map((p) => p.id));
+    downloadPhotosZip(
+      (index?.photos ?? []).filter((p) => picked.has(p.id)).map((p) => p.id),
+      quality,
+    );
     stopPicking();
-    setDownloadStarted(true);
-    setTimeout(() => setDownloadStarted(false), 10_000);
+    setDownloadStarted(quality === 'leve' ? 'fotos-casamento-leve.zip' : 'fotos-casamento.zip');
+    setTimeout(() => setDownloadStarted(null), 10_000);
   };
 
   if (loadError) return <div className="photos-page"><p className="photos-error">{loadError}</p></div>;
@@ -119,8 +125,19 @@ const Photos: React.FC = () => {
               >
                 {allShownPicked ? 'Desmarcar todas' : 'Selecionar todas'}
               </button>
-              <button className="photos-action photos-action-primary" disabled={picked.size === 0 || tooMany} onClick={download}>
-                Baixar
+              <button
+                className="photos-action photos-action-primary"
+                disabled={picked.size === 0 || tooMany('original')}
+                onClick={() => download('original')}
+              >
+                Baixar original
+              </button>
+              <button
+                className="photos-action photos-action-primary"
+                disabled={picked.size === 0 || tooMany('leve')}
+                onClick={() => download('leve')}
+              >
+                Baixar leve
               </button>
               <button className="photos-action" onClick={stopPicking}>
                 Cancelar
@@ -129,15 +146,20 @@ const Photos: React.FC = () => {
           )}
         </div>
         {picking && picked.size > 0 && (
-          <p className={tooMany ? 'photos-error' : 'photos-hint'}>
-            {tooMany
-              ? `Escolha no máximo ${MAX_ZIP_PHOTOS} fotos por download.`
-              : `Fotos na qualidade original, cerca de ${formatSize(picked.size * AVERAGE_ORIGINAL_MB)}.`}
+          <p className="photos-hint">
+            Original: qualidade máxima da câmera, cerca de {formatSize(picked.size * AVERAGE_MB.original)}. Leve: 1600
+            pixels, boa para celular e redes sociais, cerca de {formatSize(picked.size * AVERAGE_MB.leve)}.
+          </p>
+        )}
+        {picking && tooMany('original') && (
+          <p className="photos-error">
+            O original vai até {MAX_ZIP_PHOTOS.original} fotos por download
+            {tooMany('leve') ? `, e a versão leve até ${MAX_ZIP_PHOTOS.leve}` : ''}.
           </p>
         )}
         {downloadStarted && (
           <p className="photos-hint">
-            O download começa em instantes. Acompanhe pelo navegador: o arquivo fotos-casamento.zip vai chegando aos poucos.
+            O download começa em instantes. Acompanhe pelo navegador: o arquivo {downloadStarted} vai chegando aos poucos.
           </p>
         )}
       </div>

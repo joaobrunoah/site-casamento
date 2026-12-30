@@ -15,6 +15,7 @@ import {
   AdminFace,
   FaceDetail,
   OriginalFile,
+  ZipQuality,
   PersonSummary,
   PhotoDetail,
   PhotoIndex,
@@ -441,36 +442,42 @@ export class PhotosService {
     this.patchPerson(id, { hidden });
   }
 
-  /** Most photos in one zip: ~3 GB of originals, well inside the request timeout. */
-  static readonly MAX_ZIP = 200;
+  /**
+   * Most photos in one zip: ~3 GB of originals, well inside the request
+   * timeout. The light versions are ~250 KB, so every photo fits in one.
+   */
+  static readonly MAX_ZIP: Record<ZipQuality, number> = { original: 200, leve: 2000 };
 
   /**
-   * The originals of the photos asked for, in that order. Unknown ids are
-   * skipped. File names are de-duplicated so they can sit side by side in a zip.
+   * The files of the photos asked for, in that order: the originals, or the
+   * 1600px "large" renditions for a light download. Unknown ids are skipped.
+   * File names are de-duplicated so they can sit side by side in a zip.
    */
-  async originalFiles(ids: string[]): Promise<OriginalFile[]> {
+  async zipFiles(ids: string[], quality: ZipQuality): Promise<OriginalFile[]> {
     const unique = Array.from(new Set(ids));
-    if (unique.length > PhotosService.MAX_ZIP) {
-      throw new Error(`at most ${PhotosService.MAX_ZIP} photos at a time`);
-    }
+    const max = PhotosService.MAX_ZIP[quality];
+    if (unique.length > max) throw new Error(`at most ${max} photos at a time`);
+
+    const field = quality === 'original' ? 'original' : 'large';
     const docs = [];
     for (let i = 0; i < unique.length; i += PhotosService.BATCH_LIMIT) {
       const chunk = unique.slice(i, i + PhotosService.BATCH_LIMIT);
       docs.push(
         ...(await this.db.getAll(...chunk.map((id) => this.db.collection('photos').doc(id)), {
-          fieldMask: ['fileName', 'paths.original'],
+          fieldMask: ['fileName', `paths.${field}`],
         })),
       );
     }
 
     const used = new Set<string>();
     return docs
-      .filter((doc) => doc.exists && doc.data()?.paths?.original)
-      .map((doc) => ({
-        id: doc.id,
-        fileName: uniqueName((doc.data()!.fileName as string | undefined) || `${doc.id}.jpg`, used),
-        path: doc.data()!.paths.original as string,
-      }));
+      .filter((doc) => doc.exists && doc.data()?.paths?.[field])
+      .map((doc) => {
+        const original = (doc.data()!.fileName as string | undefined) || `${doc.id}.jpg`;
+        // The large rendition is always a JPEG, whatever the original was.
+        const name = field === 'large' ? original.replace(/\.[^.]+$/, '') + '.jpg' : original;
+        return { id: doc.id, fileName: uniqueName(name, used), path: doc.data()!.paths[field] as string };
+      });
   }
 
   /**

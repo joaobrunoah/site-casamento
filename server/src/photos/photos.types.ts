@@ -80,7 +80,10 @@ export interface GuestPerson {
   photoCount: number;
 }
 
-/** One photo's original file, named for its place in a zip. */
+/** "original" zips the photographer's files; "leve" the 1600px renditions. */
+export type ZipQuality = 'original' | 'leve';
+
+/** One photo's file, named for its place in a zip. */
 export interface OriginalFile {
   id: string;
   fileName: string;

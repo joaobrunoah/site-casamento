@@ -16,6 +16,14 @@
 }
 
 
+.people-filter-search {
+  padding: 12px;
+  font-size: 1rem;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  font-family: inherit;
+}
+
 .photos-loading, .photos-empty { text-align: center; color: #666; margin: 32px 0; }
 
 .photos-sticky {

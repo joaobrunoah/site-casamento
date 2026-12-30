@@ -42,15 +42,19 @@ export class PublicPhotosController {
   }
 
   /**
-   * A zip of the chosen photos' originals, streamed as it is built. Posted
+   * A zip of the chosen photos (originals, or light versions), streamed as it is built. Posted
    * from a form so the browser saves it with its own download manager.
    */
   @Post('zip')
-  async zip(@Body() body: { ids?: unknown }, @Res() res: Response): Promise<void> {
+  async zip(@Body() body: { ids?: unknown; quality?: unknown }, @Res() res: Response): Promise<void> {
     const ids = asIds(body?.ids);
+    const quality = body?.quality ?? 'original';
+    if (quality !== 'original' && quality !== 'leve') {
+      throw new BadRequestException('quality must be "original" or "leve"');
+    }
     let files;
     try {
-      files = await this.photos.originalFiles(ids);
+      files = await this.photos.zipFiles(ids, quality);
     } catch (error) {
       throw new BadRequestException(error instanceof Error ? error.message : 'invalid request');
     }
@@ -58,7 +62,8 @@ export class PublicPhotosController {
 
     res.status(200);
     res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Disposition', 'attachment; filename="fotos-casamento.zip"');
+    const name = quality === 'leve' ? 'fotos-casamento-leve.zip' : 'fotos-casamento.zip';
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
     try {
       await this.photos.writeZip(files, res);
     } catch {
