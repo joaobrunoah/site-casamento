@@ -14,6 +14,8 @@ export const INDEX_CACHE_TTL_MS = 60 * 60 * 1000;
 export interface SigningBucket {
   file(path: string): {
     getSignedUrl(opts: Record<string, unknown>): Promise<[string]>;
+    /** Only the zip download reads object bytes; fakes for signing can omit it. */
+    createReadStream?(): NodeJS.ReadableStream;
   };
 }
 

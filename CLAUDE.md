@@ -55,7 +55,7 @@ npm run deploy:firestore    # Firestore rules/indexes only
 - `/` → Home (countdown, ceremony info)
 - `/attending-form` → RSVP form
 - `/gifts` → Gift catalog
-- `/fotos` → Guest photo gallery (shared password, filter by person)
+- `/fotos` → Guest photo gallery (open to anyone, filter by person, select and download originals as a server-built zip)
 - `/admin/fotos` → Admin face catalog (people, unassigned queue)
 - `/admin/fotos/pessoas/:id` → Admin person detail (rename, hide, merge, move faces)
 - `/checkout` → Cart review
@@ -103,6 +103,6 @@ Admin auth uses a simple hash scheme — no JWT. The client sends `X-Auth-Hash: 
 
 Client (`.env.local`): `REACT_APP_API_URL`, Firebase config vars (`REACT_APP_FIREBASE_*`).
 
-Server (`.env`): `ADMIN_USER`, `ADMIN_PASSWORD`, `GCP_PROJECT`, `MERCADOPAGO_ACCESS_TOKEN`, `GUEST_PHOTOS_PASSWORD`, `FIREBASE_*` credentials.
+Server (`.env`): `ADMIN_USER`, `ADMIN_PASSWORD`, `GCP_PROJECT`, `MERCADOPAGO_ACCESS_TOKEN`, `PHOTOS_BUCKET`, `FIREBASE_*` credentials.
 
 See `.env.example` in each directory for the full list.

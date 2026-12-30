@@ -1,4 +1,6 @@
 import { Firestore } from '@google-cloud/firestore';
+import { unzipSync } from 'fflate';
+import { PassThrough, Readable } from 'stream';
 import { PhotosService } from './photos.service';
 
 const PROJECT = 'demo-test';
@@ -378,24 +380,46 @@ describe('PhotosService mutations (emulator)', () => {
     await expect(service.setCover('alice', 'ghost')).rejects.toThrow(/not one of this person's faces/);
   });
 
-  it('signs the originals asked for, skipping unknown ids and de-duplicating names', async () => {
+  it('lists the originals asked for, skipping unknown ids and de-duplicating names', async () => {
     await db.collection('photos').doc('ph3').set({
       fileName: 'ph1.JPG', paths: { original: 'o3', large: 'l', thumb: 't' },
       width: 1, height: 1, takenAt: null, peopleIds: [], faceCount: 0,
     });
     await db.collection('photos').doc('ph1').update({ 'paths.original': 'o1' });
 
-    const files = await service.originalDownloads(['ph1', 'ghost', 'ph3', 'ph1']);
+    const files = await service.originalFiles(['ph1', 'ghost', 'ph3', 'ph1']);
 
     expect(files).toEqual([
-      { id: 'ph1', fileName: 'ph1.jpg', url: 'https://signed.example/o1' },
-      { id: 'ph3', fileName: 'ph1 (2).JPG', url: 'https://signed.example/o3' },
+      { id: 'ph1', fileName: 'ph1.jpg', path: 'o1' },
+      { id: 'ph3', fileName: 'ph1 (2).JPG', path: 'o3' },
     ]);
   });
 
-  it('refuses too many photos at once', async () => {
-    const ids = Array.from({ length: PhotosService.MAX_DOWNLOAD + 1 }, (_, i) => `x${i}`);
-    await expect(service.originalDownloads(ids)).rejects.toThrow(/at most/);
+  it('refuses too many photos in one zip', async () => {
+    const ids = Array.from({ length: PhotosService.MAX_ZIP + 1 }, (_, i) => `x${i}`);
+    await expect(service.originalFiles(ids)).rejects.toThrow(/at most/);
+  });
+
+  it('streams the originals into a zip', async () => {
+    const contents: Record<string, Buffer> = { o1: Buffer.alloc(3000, 1), o3: Buffer.alloc(10, 3) };
+    const reading = new PhotosService(() => db, () => ({
+      file: (path: string) => ({
+        getSignedUrl: async (): Promise<[string]> => [`https://signed.example/${path}`],
+        createReadStream: () => Readable.from([contents[path]]),
+      }),
+    }));
+    const chunks: Buffer[] = [];
+    const out = new PassThrough();
+    out.on('data', (c: Buffer) => chunks.push(c));
+
+    await reading.writeZip(
+      [{ id: 'ph1', fileName: 'a.jpg', path: 'o1' }, { id: 'ph3', fileName: 'b.jpg', path: 'o3' }],
+      out,
+    );
+
+    const entries = unzipSync(new Uint8Array(Buffer.concat(chunks)));
+    expect(Object.keys(entries)).toEqual(['a.jpg', 'b.jpg']);
+    expect(Buffer.from(entries['a.jpg']).equals(contents.o1)).toBe(true);
   });
 
   it('hides and unhides a person', async () => {

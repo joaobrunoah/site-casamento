@@ -80,11 +80,11 @@ export interface GuestPerson {
   photoCount: number;
 }
 
-/** A signed link to one photo's original file, for guest downloads. */
-export interface OriginalDownload {
+/** One photo's original file, named for its place in a zip. */
+export interface OriginalFile {
   id: string;
   fileName: string;
-  url: string;
+  path: string;
 }
 
 export interface GuestIndex {

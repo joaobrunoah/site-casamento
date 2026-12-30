@@ -1,4 +1,6 @@
+import archiver from 'archiver';
 import { randomBytes } from 'crypto';
+import { Readable, Writable } from 'stream';
 import type { DocumentReference, Firestore, WriteBatch } from '@google-cloud/firestore';
 
 import { TtlCache } from './photos.cache';
@@ -12,7 +14,7 @@ import {
 import {
   AdminFace,
   FaceDetail,
-  OriginalDownload,
+  OriginalFile,
   PersonSummary,
   PhotoDetail,
   PhotoIndex,
@@ -439,18 +441,18 @@ export class PhotosService {
     this.patchPerson(id, { hidden });
   }
 
-  /** Most photos a guest can download in one request. */
-  static readonly MAX_DOWNLOAD = 2000;
+  /** Most photos in one zip: ~3 GB of originals, well inside the request timeout. */
+  static readonly MAX_ZIP = 200;
 
   /**
-   * Signed links to the original files, in the order asked. Unknown ids are
+   * The originals of the photos asked for, in that order. Unknown ids are
    * skipped. File names are de-duplicated so they can sit side by side in a zip.
    */
-  async originalDownloads(ids: string[]): Promise<OriginalDownload[]> {
-    if (ids.length > PhotosService.MAX_DOWNLOAD) {
-      throw new Error(`at most ${PhotosService.MAX_DOWNLOAD} photos at a time`);
-    }
+  async originalFiles(ids: string[]): Promise<OriginalFile[]> {
     const unique = Array.from(new Set(ids));
+    if (unique.length > PhotosService.MAX_ZIP) {
+      throw new Error(`at most ${PhotosService.MAX_ZIP} photos at a time`);
+    }
     const docs = [];
     for (let i = 0; i < unique.length; i += PhotosService.BATCH_LIMIT) {
       const chunk = unique.slice(i, i + PhotosService.BATCH_LIMIT);
@@ -461,17 +463,32 @@ export class PhotosService {
       );
     }
 
-    const rows = docs
+    const used = new Set<string>();
+    return docs
       .filter((doc) => doc.exists && doc.data()?.paths?.original)
       .map((doc) => ({
         id: doc.id,
-        fileName: (doc.data()!.fileName as string | undefined) || `${doc.id}.jpg`,
+        fileName: uniqueName((doc.data()!.fileName as string | undefined) || `${doc.id}.jpg`, used),
         path: doc.data()!.paths.original as string,
       }));
+  }
 
-    const urls = await Promise.all(rows.map((r) => signedUrl(this.bucket, r.path)));
-    const used = new Set<string>();
-    return rows.map((r, i) => ({ id: r.id, fileName: uniqueName(r.fileName, used), url: urls[i] }));
+  /**
+   * Streams a zip of the files to `out` as each one is read from the bucket,
+   * so nothing is held in memory. JPEGs are stored as they are: compressing
+   * them again gains nothing. Stops reading if `out` closes early.
+   */
+  async writeZip(files: OriginalFile[], out: Writable): Promise<void> {
+    const archive = archiver('zip', { store: true });
+    const failed = new Promise<never>((_, reject) => archive.on('error', reject));
+    out.on('close', () => archive.abort());
+    archive.pipe(out);
+    for (const file of files) {
+      const object = this.bucket.file(file.path);
+      if (!object.createReadStream) throw new Error('this bucket cannot read objects');
+      archive.append(object.createReadStream() as Readable, { name: file.fileName });
+    }
+    await Promise.race([archive.finalize(), failed]);
   }
 
   /** Makes one of the person's own faces their cover crop. */

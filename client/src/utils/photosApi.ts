@@ -39,41 +39,33 @@ export interface AdminFace {
   source: 'detected' | 'manual';
 }
 
-export class WrongPasswordError extends Error {
-  constructor() {
-    super('Senha incorreta');
-    this.name = 'WrongPasswordError';
-  }
-}
-
-const GUEST_PASS_KEY = 'guestPhotosPass';
-
-export const getGuestPassword = (): string | null => localStorage.getItem(GUEST_PASS_KEY);
-export const saveGuestPassword = (password: string): void => localStorage.setItem(GUEST_PASS_KEY, password);
-export const clearGuestPassword = (): void => localStorage.removeItem(GUEST_PASS_KEY);
-
-export async function fetchGuestIndex(password: string): Promise<GuestIndex> {
-  // URI-encoded: header values cannot carry accented characters.
-  const res = await fetch(getApiUrl('photos/public'), {
-    headers: { 'X-Guest-Pass': encodeURIComponent(password) },
-  });
-  if (res.status === 401) throw new WrongPasswordError();
+export async function fetchGuestIndex(): Promise<GuestIndex> {
+  const res = await fetch(getApiUrl('photos/public'));
   if (!res.ok) throw new Error(`Erro ${res.status} ao carregar as fotos`);
   return res.json();
 }
 
-export interface OriginalDownload { id: string; fileName: string; url: string }
+/** Most photos in one zip; the server refuses more. */
+export const MAX_ZIP_PHOTOS = 200;
 
-/** Signed links to the full-quality originals of the chosen photos. */
-export async function fetchOriginalDownloads(password: string, ids: string[]): Promise<OriginalDownload[]> {
-  const res = await fetch(getApiUrl('photos/public/originals'), {
-    method: 'POST',
-    headers: { 'X-Guest-Pass': encodeURIComponent(password), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ids }),
-  });
-  if (res.status === 401) throw new WrongPasswordError();
-  if (!res.ok) throw new Error(`Erro ${res.status} ao preparar o download`);
-  return (await res.json()).files;
+/**
+ * Asks the server for a zip of the photos' originals. A plain form post, so
+ * the browser's own download manager saves it as it streams in: nothing is
+ * held in the page's memory, and the page itself does not navigate away.
+ */
+export function downloadOriginalsZip(ids: string[]): void {
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = getApiUrl('photos/public/zip');
+  form.style.display = 'none';
+  const input = document.createElement('input');
+  input.type = 'hidden';
+  input.name = 'ids';
+  input.value = ids.join(',');
+  form.appendChild(input);
+  document.body.appendChild(form);
+  form.submit();
+  form.remove();
 }
 
 async function adminRequest<T>(path: string, init: RequestInit = {}): Promise<T> {

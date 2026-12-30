@@ -15,41 +15,6 @@
   font-family: 'Glacial Indifference', sans-serif;
 }
 
-.photos-title {
-  font-size: 1.8rem;
-  font-weight: 600;
-  margin: 0 0 8px;
-}
-
-.photos-gate {
-  max-width: 360px;
-  margin: 48px auto;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  text-align: center;
-}
-
-.photos-gate input,
-.people-filter-search {
-  padding: 12px;
-  font-size: 1rem;
-  border: 1px solid #ddd;
-  border-radius: 8px;
-  font-family: inherit;
-}
-
-.photos-gate button {
-  padding: 12px;
-  border: none;
-  border-radius: 8px;
-  background: #DCAE9D;
-  color: #fff;
-  font-size: 1rem;
-  cursor: pointer;
-}
-
-.photos-gate button:disabled { opacity: 0.6; cursor: default; }
 
 .photos-loading, .photos-empty { text-align: center; color: #666; margin: 32px 0; }
 
@@ -172,7 +137,6 @@
 }
 .photos-toolbar .photos-count { margin: 0; }
 .photos-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.photos-picked, .photos-progress { font-size: 0.9rem; color: #555; }
 .photos-action {
   font: inherit;
   font-size: 0.9rem;

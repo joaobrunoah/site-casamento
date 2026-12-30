@@ -119,7 +119,6 @@ ENV_VARS="ADMIN_USER=$ADMIN_USER,ADMIN_PASSWORD=$ADMIN_PASSWORD,GCP_PROJECT=$PRO
 [ -n "$MERCADOPAGO_ACCESS_TOKEN" ] && ENV_VARS="$ENV_VARS,MERCADOPAGO_ACCESS_TOKEN=$MERCADOPAGO_ACCESS_TOKEN"
 [ -n "$FRONTEND_URL" ] && ENV_VARS="$ENV_VARS,FRONTEND_URL=$FRONTEND_URL"
 [ -n "$MERCADO_PAGO_SECRET_SIGNATURE" ] && ENV_VARS="$ENV_VARS,MERCADO_PAGO_SECRET_SIGNATURE=$MERCADO_PAGO_SECRET_SIGNATURE"
-[ -n "$GUEST_PHOTOS_PASSWORD" ] && ENV_VARS="$ENV_VARS,GUEST_PHOTOS_PASSWORD=$GUEST_PHOTOS_PASSWORD"
 
 gcloud run deploy "$SERVICE_NAME" \
   --image "$IMAGE_NAME" \
@@ -131,7 +130,7 @@ gcloud run deploy "$SERVICE_NAME" \
   --cpu 1 \
   --min-instances 0 \
   --max-instances 10 \
-  --timeout 300 \
+  --timeout 3600 \
   --update-env-vars "$ENV_VARS" \
   --set-secrets="/secrets/photos-signer/key.json=photos-signer-key:latest" \
   --service-account "$SERVICE_ACCOUNT_EMAIL" \

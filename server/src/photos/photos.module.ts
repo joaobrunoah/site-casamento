@@ -4,7 +4,6 @@ import { AuthModule } from '../auth/auth.module';
 import { FirebaseModule } from '../firebase/firebase.module';
 import { FirebaseService } from '../firebase/firebase.service';
 import { PhotosController } from './photos.controller';
-import { GuestGuard } from './photos.guest.guard';
 import { PublicPhotosController } from './photos.public.controller';
 import { PhotosService } from './photos.service';
 
@@ -25,7 +24,6 @@ function photosBucketName(): string {
   // Order matters: see PublicPhotosController.
   controllers: [PublicPhotosController, PhotosController],
   providers: [
-    GuestGuard,
     {
       provide: PhotosService,
       // Both resolvers stay inside the arrow: they run on first use, not at
