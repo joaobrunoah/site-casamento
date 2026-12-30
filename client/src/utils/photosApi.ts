@@ -10,6 +10,9 @@ export interface PhotoEntry {
   height: number;
   takenAt: string | null;
   peopleIds: string[];
+  /** File sizes for the download estimate; null when the server could not read them. */
+  originalBytes: number | null;
+  largeBytes: number | null;
 }
 
 export interface AdminPerson {
@@ -47,8 +50,8 @@ export async function fetchGuestIndex(): Promise<GuestIndex> {
 
 export type ZipQuality = 'original' | 'leve';
 
-/** Most photos in one zip, per quality; the server refuses more. */
-export const MAX_ZIP_PHOTOS: Record<ZipQuality, number> = { original: 200, leve: 2000 };
+/** Most photos in one print-quality zip; the server refuses more. Social has no real limit. */
+export const MAX_PRINT_PHOTOS = 50;
 
 /**
  * Asks the server for a zip of the photos: the originals, or the light

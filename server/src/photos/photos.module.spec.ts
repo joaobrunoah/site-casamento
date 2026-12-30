@@ -51,7 +51,9 @@ describe('PhotosModule', () => {
 
     await (await serviceWith(fakeFirebase(names))).getIndex();
 
-    expect(names).toEqual(['photos-mari-joao']);
+    // Every lookup, however many the index build makes, names that bucket.
+    expect(names.length).toBeGreaterThan(0);
+    expect(Array.from(new Set(names))).toEqual(['photos-mari-joao']);
   });
 
   it('refuses to serve at all when PHOTOS_BUCKET is unset', async () => {

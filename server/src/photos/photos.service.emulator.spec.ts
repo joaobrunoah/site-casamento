@@ -89,6 +89,30 @@ describe('PhotosService reads (emulator)', () => {
     expect(p12).toMatchObject({ hidden: true, named: false });
   });
 
+  it('carries each photo\'s file sizes from the bucket listing', async () => {
+    const listing = new PhotosService(() => db, () => ({
+      ...fakeBucket(),
+      getFiles: async () => [[
+        { name: 'photos/p1/original.jpg', metadata: { size: '15000000' } },
+        { name: 'photos/p1/large.jpg', metadata: { size: 250000 } },
+      ]] as any,
+    }));
+
+    const [photo] = (await listing.getIndex()).photos;
+    expect(photo).toMatchObject({ originalBytes: 15000000, largeBytes: 250000 });
+  });
+
+  it('leaves sizes out when the bucket cannot be listed', async () => {
+    const failing = new PhotosService(() => db, () => ({
+      ...fakeBucket(),
+      getFiles: async () => { throw new Error('denied'); },
+    }));
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const [photo] = (await failing.getIndex()).photos;
+    expect(photo).toMatchObject({ originalBytes: null, largeBytes: null });
+  });
+
   it('returns every photo with a signed thumbnail', async () => {
     const index = await service.getIndex();
 

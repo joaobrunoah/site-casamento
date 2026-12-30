@@ -33,6 +33,8 @@ export function toGuestIndex(index: PhotoIndex): GuestIndex {
     height: p.height,
     takenAt: p.takenAt,
     peopleIds: p.peopleIds.filter((id) => visible.has(id)),
+    originalBytes: p.originalBytes,
+    largeBytes: p.largeBytes,
   }));
 
   return { version: index.version, photos, people };

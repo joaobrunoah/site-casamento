@@ -4,27 +4,20 @@ import Lightbox from '../components/photos/Lightbox';
 import PeopleFilter from '../components/photos/PeopleFilter';
 import PhotoGrid from '../components/photos/PhotoGrid';
 import { filterByPeople, parseSelection } from '../utils/photoFilter';
-import { GuestIndex, MAX_ZIP_PHOTOS, ZipQuality, downloadPhotosZip, fetchGuestIndex } from '../utils/photosApi';
+import { downloadBytes, formatBytes, loadSelection, saveSelection } from '../utils/photoSelection';
+import { GuestIndex, MAX_PRINT_PHOTOS, ZipQuality, downloadPhotosZip, fetchGuestIndex } from '../utils/photosApi';
 import './Photos.css';
 
 const REFRESH_COOLDOWN_MS = 60_000;
-
-/** Measured across the bucket; only used for the size estimates. */
-const AVERAGE_MB: Record<ZipQuality, number> = { original: 15, leve: 0.25 };
-
-const formatSize = (mb: number) => {
-  if (mb >= 1000) return `${(mb / 1000).toFixed(1).replace('.', ',')} GB`;
-  if (mb >= 1) return `${Math.round(mb)} MB`;
-  return `${Math.max(1, Math.round(mb * 1000))} KB`;
-};
 
 const Photos: React.FC = () => {
   const [index, setIndex] = useState<GuestIndex | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [open, setOpen] = useState<number | null>(null);
-  // Selection for download. Kept by id, so it survives changing the filter.
-  const [picking, setPicking] = useState(false);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  // Selection for download. Kept by id, so it survives changing the filter,
+  // and saved in the browser, so it survives a reload.
+  const [picking, setPicking] = useState(() => loadSelection().picking);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(loadSelection().ids));
   const [downloadStarted, setDownloadStarted] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
   const lastRefresh = useRef(0);
@@ -46,6 +39,20 @@ const Photos: React.FC = () => {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    saveSelection({ picking, ids: Array.from(picked) });
+  }, [picking, picked]);
+
+  // A saved selection can name photos that are no longer in the gallery.
+  useEffect(() => {
+    if (!index) return;
+    const known = new Set(index.photos.map((p) => p.id));
+    setPicked((prev) => {
+      const kept = Array.from(prev).filter((id) => known.has(id));
+      return kept.length === prev.size ? prev : new Set(kept);
+    });
+  }, [index]);
 
   // Signed URLs expire after two hours; a failing image means it is time to refetch.
   const refreshOnError = useCallback(() => {
@@ -81,15 +88,17 @@ const Photos: React.FC = () => {
 
   const allShownPicked = shown.length > 0 && shown.every((p) => picked.has(p.id));
 
-  const tooMany = (quality: ZipQuality) => picked.size > MAX_ZIP_PHOTOS[quality];
+  // In gallery order, so the zip lists them as the page does.
+  const pickedPhotos = useMemo(() => (index?.photos ?? []).filter((p) => picked.has(p.id)), [index, picked]);
+  const printTooMany = picked.size > MAX_PRINT_PHOTOS;
 
+  /**
+   * The browser's download manager takes over from here and does not tell
+   * the page when it finishes, so the selection is cleared once it starts.
+   */
   const download = (quality: ZipQuality) => {
-    if (picked.size === 0 || tooMany(quality)) return;
-    // In gallery order, so the zip lists them as the page does.
-    downloadPhotosZip(
-      (index?.photos ?? []).filter((p) => picked.has(p.id)).map((p) => p.id),
-      quality,
-    );
+    if (pickedPhotos.length === 0 || (quality === 'original' && printTooMany)) return;
+    downloadPhotosZip(pickedPhotos.map((p) => p.id), quality);
     stopPicking();
     setDownloadStarted(quality === 'leve' ? 'fotos-casamento-leve.zip' : 'fotos-casamento.zip');
     setTimeout(() => setDownloadStarted(null), 10_000);
@@ -125,37 +134,37 @@ const Photos: React.FC = () => {
               >
                 {allShownPicked ? 'Desmarcar todas' : 'Selecionar todas'}
               </button>
-              <button
-                className="photos-action photos-action-primary"
-                disabled={picked.size === 0 || tooMany('original')}
-                onClick={() => download('original')}
-              >
-                Baixar original
-              </button>
-              <button
-                className="photos-action photos-action-primary"
-                disabled={picked.size === 0 || tooMany('leve')}
-                onClick={() => download('leve')}
-              >
-                Baixar leve
-              </button>
               <button className="photos-action" onClick={stopPicking}>
                 Cancelar
               </button>
             </div>
           )}
         </div>
-        {picking && picked.size > 0 && (
-          <p className="photos-hint">
-            Original: qualidade máxima da câmera, cerca de {formatSize(picked.size * AVERAGE_MB.original)}. Leve: 1600
-            pixels, boa para celular e redes sociais, cerca de {formatSize(picked.size * AVERAGE_MB.leve)}.
-          </p>
-        )}
-        {picking && tooMany('original') && (
-          <p className="photos-error">
-            O original vai até {MAX_ZIP_PHOTOS.original} fotos por download
-            {tooMany('leve') ? `, e a versão leve até ${MAX_ZIP_PHOTOS.leve}` : ''}.
-          </p>
+        {picking && (
+          <div className="photos-downloads">
+            <button
+              className="photos-download"
+              disabled={picked.size === 0 || printTooMany}
+              onClick={() => download('original')}
+            >
+              <strong>Versão para impressão em alta qualidade</strong>
+              <span>
+                {picked.size === 0
+                  ? 'Escolha as fotos'
+                  : printTooMany
+                    ? `Até ${MAX_PRINT_PHOTOS} fotos por download`
+                    : formatBytes(downloadBytes(pickedPhotos, 'original'))}
+              </span>
+            </button>
+            <button
+              className="photos-download"
+              disabled={picked.size === 0}
+              onClick={() => download('leve')}
+            >
+              <strong>Versão para rede social</strong>
+              <span>{picked.size === 0 ? 'Escolha as fotos' : formatBytes(downloadBytes(pickedPhotos, 'leve'))}</span>
+            </button>
+          </div>
         )}
         {downloadStarted && (
           <p className="photos-hint">

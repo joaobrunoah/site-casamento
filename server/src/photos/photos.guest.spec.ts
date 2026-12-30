@@ -6,7 +6,7 @@ function person(id: string, over: Partial<PhotoIndex['people'][number]> = {}) {
 }
 
 function photo(id: string, peopleIds: string[]) {
-  return { id, thumbUrl: `t/${id}`, largeUrl: `l/${id}`, width: 1, height: 1, takenAt: null, peopleIds };
+  return { id, thumbUrl: `t/${id}`, largeUrl: `l/${id}`, width: 1, height: 1, takenAt: null, peopleIds, originalBytes: 9, largeBytes: 1 };
 }
 
 const index: PhotoIndex = {
@@ -46,7 +46,7 @@ describe('toGuestIndex', () => {
   it('carries only the public fields', () => {
     expect(Object.keys(guest.people[0]).sort()).toEqual(['coverUrl', 'id', 'name', 'photoCount']);
     expect(Object.keys(guest.photos[0]).sort()).toEqual(
-      ['height', 'id', 'largeUrl', 'peopleIds', 'takenAt', 'thumbUrl', 'width'],
+      ['height', 'id', 'largeBytes', 'largeUrl', 'originalBytes', 'peopleIds', 'takenAt', 'thumbUrl', 'width'],
     );
   });
 });

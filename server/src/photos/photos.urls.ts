@@ -17,6 +17,8 @@ export interface SigningBucket {
     /** Only the zip download reads object bytes; fakes for signing can omit it. */
     createReadStream?(): NodeJS.ReadableStream;
   };
+  /** Lists objects with their sizes; fakes for signing can omit it. */
+  getFiles?(opts: Record<string, unknown>): Promise<[{ name: string; metadata: { size?: string | number } }[]]>;
 }
 
 /**

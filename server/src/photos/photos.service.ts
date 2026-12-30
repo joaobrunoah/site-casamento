@@ -114,6 +114,22 @@ export class PhotosService {
     });
   }
 
+  /**
+   * Every object's size, from one paginated listing of the bucket (~11k
+   * objects, a dozen pages). Only feeds the download-size estimate, so a
+   * failure leaves the sizes out rather than failing the whole index.
+   */
+  private async objectSizes(): Promise<Map<string, number>> {
+    if (!this.bucket.getFiles) return new Map();
+    try {
+      const [files] = await this.bucket.getFiles({ autoPaginate: true, fields: 'items(name,size),nextPageToken' });
+      return new Map(files.map((f) => [f.name, Number(f.metadata.size) || 0]));
+    } catch (error) {
+      console.warn('photos: could not list object sizes', error);
+      return new Map();
+    }
+  }
+
   private async buildIndex(): Promise<PhotoIndex> {
     const [photoSnap, peopleSnap] = await Promise.all([
       this.db
@@ -130,6 +146,7 @@ export class PhotosService {
         fileName: data.fileName ?? '',
         thumbPath: data.paths?.thumb ?? '',
         largePath: data.paths?.large ?? '',
+        originalPath: data.paths?.original ?? '',
         width: data.width ?? 0,
         height: data.height ?? 0,
         takenAt: toIso(data.takenAt),
@@ -137,7 +154,10 @@ export class PhotosService {
       };
     });
 
-    const thumbUrls = await signedUrls(this.bucket, rows.map((r) => r.thumbPath));
+    const [thumbUrls, sizes] = await Promise.all([
+      signedUrls(this.bucket, rows.map((r) => r.thumbPath)),
+      this.objectSizes(),
+    ]);
 
     const largeUrls = await Promise.all(
       rows.map((r) =>
@@ -157,6 +177,8 @@ export class PhotosService {
         height: row.height,
         takenAt: row.takenAt,
         peopleIds: row.peopleIds,
+        originalBytes: sizes.get(row.originalPath) ?? null,
+        largeBytes: sizes.get(row.largePath) ?? null,
       }))
       .sort(byTakenAt)
       .map(({ fileName, ...entry }) => entry);
@@ -443,10 +465,10 @@ export class PhotosService {
   }
 
   /**
-   * Most photos in one zip: ~3 GB of originals, well inside the request
-   * timeout. The light versions are ~250 KB, so every photo fits in one.
+   * Most photos in one zip: 50 originals is ~750 MB. The light versions are
+   * ~250 KB, so there is no real limit; the cap only stops absurd requests.
    */
-  static readonly MAX_ZIP: Record<ZipQuality, number> = { original: 200, leve: 2000 };
+  static readonly MAX_ZIP: Record<ZipQuality, number> = { original: 50, leve: 10000 };
 
   /**
    * The files of the photos asked for, in that order: the originals, or the

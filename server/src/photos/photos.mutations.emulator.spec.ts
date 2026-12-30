@@ -406,7 +406,7 @@ describe('PhotosService mutations (emulator)', () => {
 
   it('refuses too many photos in one zip', async () => {
     const ids = Array.from({ length: PhotosService.MAX_ZIP.original + 1 }, (_, i) => `x${i}`);
-    await expect(service.zipFiles(ids, 'original')).rejects.toThrow(/at most 200/);
+    await expect(service.zipFiles(ids, 'original')).rejects.toThrow(/at most 50/);
   });
 
   it('streams the originals into a zip', async () => {

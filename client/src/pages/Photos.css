@@ -155,7 +155,34 @@
   cursor: pointer;
 }
 .photos-action:disabled { opacity: 0.5; cursor: default; }
-.photos-action-primary { background: #c9907c; border-color: #c9907c; color: #fff; }
+.photos-downloads {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+@media (max-width: 600px) {
+  /* Side by side even on a phone: the bar is sticky, so its height matters. */
+  .photos-download { padding: 8px 10px; }
+  .photos-download strong { font-size: 0.85rem; }
+}
+.photos-download {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 1px solid #c9907c;
+  border-radius: 10px;
+  background: #c9907c;
+  color: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.photos-download strong { font-size: 0.95rem; }
+.photos-download span { font-size: 0.85rem; opacity: 0.9; }
+.photos-download:disabled { background: #fff; color: #999; border-color: #ddd; cursor: default; }
 .photos-hint { font-size: 0.8rem; color: #777; margin: 6px 0 0; }
 .photo-grid-sentinel { height: 1px; }
 

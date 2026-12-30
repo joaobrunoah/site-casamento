@@ -6,6 +6,9 @@ export interface PhotoIndexEntry {
   height: number;
   takenAt: string | null;
   peopleIds: string[];
+  /** File sizes for the download estimate; null when the bucket listing failed. */
+  originalBytes: number | null;
+  largeBytes: number | null;
 }
 
 export interface PersonSummary {
@@ -70,6 +73,9 @@ export interface GuestPhoto {
   height: number;
   takenAt: string | null;
   peopleIds: string[];
+  /** File sizes for the download estimate; null when the bucket listing failed. */
+  originalBytes: number | null;
+  largeBytes: number | null;
 }
 
 export interface GuestPerson {
